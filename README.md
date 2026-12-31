@@ -46,7 +46,7 @@ Most physical soundboxes charge monthly rentals, and many announcer apps leak no
 - **Quiet Hours Schedule** — auto-mute spoken alerts overnight (e.g., `10:30 PM → 7:00 AM`) while still logging every incoming payment silently.
 - **Encrypted Local Backup & Restore (AES-256-GCM)** — export and restore your full payment history and preferences as a passphrase-locked `.bolpay` file when switching phones.
 - **Manual In-App Update Checker** — checks GitHub Releases **only** when you explicitly tap *Check for Updates* in Settings (zero background network traffic).
-- **4 Live Themes + Reduce Animations** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Mint** palettes in **Auto / Light / Dark** mode with crisp geometric typography. **Reduce Animations** is enabled by default for instant, battery-friendly performance on low-end phones — turn it off in **Voice & Settings** for full spring bounces, cross-fades, and live equalizer bars.
+- **4 Live Themes + Reduce Animations** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Pop** (bold Neo-Brutalist golden-yellow with crisp ink borders & hard offset shadows) palettes in **Auto / Light / Dark** mode. **Reduce Animations** is enabled by default for instant, battery-friendly performance on low-end phones — turn it off in **Voice & Settings** for full spring bounces, cross-fades, and live equalizer bars.
 - **History Search & Filters** — instant search across sender name, amount, app, or raw alert text, paired with `All`, `Today`, `Yesterday`, `7 Days`, and per-app filter chips.
 
 ---
@@ -80,7 +80,7 @@ app/src/main/java/com/bolpay/app/
 ├── ui/
 │   ├── screens/HomeScreen.kt            # LazyColumn Home, Settings, Vault & Detail sheet
 │   ├── components/                      # Bento hero, Vault, Theme/Voice/Limit/Volume cards, Motion
-│   └── theme/                           # Ocean, Violet, Mono & Mint palettes + typography
+│   └── theme/                           # Ocean, Violet, Mono & Pop palettes + typography
 └── utils/
     ├── DuplicateFilter.kt               # Event-ID + cross-app normalized-amount deduplication
     ├── SpeechFormatter.kt               # 6-language phonetic phrasing & 4 templates

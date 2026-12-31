@@ -43,6 +43,8 @@ import com.bolpay.app.ui.theme.PaytmCyan
 import com.bolpay.app.ui.theme.PhonePePurple
 import com.bolpay.app.ui.theme.SuccessGreen
 import com.bolpay.app.ui.theme.SuccessGreenDark
+import com.bolpay.app.ui.theme.bolPayCardBorder
+import com.bolpay.app.ui.theme.popCardShadow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -78,10 +80,11 @@ fun PaymentCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
+            .popCardShadow(cornerRadius = 18.dp, offset = 3.dp)
             .bouncyClick(pressedScale = 0.98f, haptic = false) { onClick(payment) },
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = bolPayCardBorder()
     ) {
         Row(
             modifier = Modifier

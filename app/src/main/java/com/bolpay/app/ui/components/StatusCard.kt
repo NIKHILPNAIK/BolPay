@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.sp
 import com.bolpay.app.data.local.PaymentEntity
 import com.bolpay.app.ui.theme.BrandBrass
 import com.bolpay.app.ui.theme.BrandBrassLight
+import com.bolpay.app.ui.theme.LocalPopStyle
+import com.bolpay.app.ui.theme.bolPayCardBorder
+import com.bolpay.app.ui.theme.popCardShadow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -112,16 +115,20 @@ fun StatusCard(
             .staggeredFadeIn(delayMillis = 30),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        val isPop = LocalPopStyle.current
         // --- 1. Latest Payment Editorial Tile (Privacy-first: NO daily total here!) ---
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .popCardShadow(cornerRadius = 24.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (!isEnabled) MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-                else MaterialTheme.colorScheme.outline
-            )
+            border = if (!isEnabled) {
+                BorderStroke(
+                    width = if (isPop) 2.dp else 1.dp,
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                )
+            } else bolPayCardBorder()
         ) {
             Column(
                 modifier = Modifier
@@ -280,20 +287,28 @@ fun StatusCard(
                     modifier = Modifier
                         .weight(1.25f)
                         .height(54.dp)
+                        .popCardShadow(cornerRadius = 18.dp, offset = 3.dp)
                         .bouncyClick(onClick = onTestSound),
                     shape = RoundedCornerShape(18.dp),
-                    color = Color.Transparent
+                    color = Color.Transparent,
+                    border = if (isPop) bolPayCardBorder() else null
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.secondary
+                                if (isPop) {
+                                    Brush.linearGradient(
+                                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary)
                                     )
-                                )
+                                } else {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.secondary
+                                        )
+                                    )
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -362,10 +377,11 @@ fun StatusCard(
                     modifier = Modifier
                         .weight(1f)
                         .height(54.dp)
+                        .popCardShadow(cornerRadius = 18.dp, offset = 3.dp)
                         .bouncyClick(onClick = onTogglePause),
                     shape = RoundedCornerShape(18.dp),
                     color = muteBg,
-                    border = if (isPaused) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = if (isPaused && !isPop) null else bolPayCardBorder()
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.Center,
@@ -427,10 +443,12 @@ private fun MiniBentoTile(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.bouncyClick(pressedScale = 0.96f, onClick = onClick),
+        modifier = modifier
+            .popCardShadow(cornerRadius = 16.dp, offset = 3.dp)
+            .bouncyClick(pressedScale = 0.96f, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = bolPayCardBorder()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

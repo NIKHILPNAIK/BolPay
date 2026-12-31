@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bolpay.app.data.local.PaymentEntity
+import com.bolpay.app.ui.theme.bolPayCardBorder
+import com.bolpay.app.ui.theme.popCardShadow
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -181,9 +183,11 @@ fun CollectionVaultScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .popCardShadow(cornerRadius = 24.dp),
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                border = bolPayCardBorder()
             ) {
                 Column(modifier = Modifier.padding(22.dp)) {
                     Row(
@@ -275,10 +279,11 @@ fun CollectionVaultScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .popCardShadow(cornerRadius = 20.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = bolPayCardBorder()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(
@@ -397,10 +402,11 @@ fun CollectionVaultScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .popCardShadow(cornerRadius = 20.dp),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = bolPayCardBorder()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
@@ -479,10 +485,10 @@ private fun SummaryTile(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.popCardShadow(cornerRadius = 18.dp, offset = 3.dp),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = bolPayCardBorder()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

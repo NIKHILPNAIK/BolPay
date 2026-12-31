@@ -3,6 +3,7 @@ package com.bolpay.app.ui.theme
 import android.app.Activity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -11,22 +12,65 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.bolpay.app.ui.components.LocalReduceMotion
+
+/** True only when the Neo-Brutalist "Pop" theme is active. */
+val LocalPopStyle = compositionLocalOf { false }
+
+/**
+ * Draws a crisp hard-offset shadow (Neo-Brutalist tactile pop look) when [LocalPopStyle] is active;
+ * completely zero-cost no-op for Ocean, Violet, and Mono themes.
+ */
+@Composable
+fun Modifier.popCardShadow(
+    cornerRadius: Dp = 20.dp,
+    offset: Dp = 3.5.dp
+): Modifier {
+    if (!LocalPopStyle.current) return this
+    val shadowColor = MaterialTheme.colorScheme.outline
+    return this.drawBehind {
+        val px = offset.toPx()
+        val r = cornerRadius.toPx()
+        drawRoundRect(
+            color = shadowColor,
+            topLeft = Offset(px, px),
+            size = size,
+            cornerRadius = CornerRadius(r, r)
+        )
+    }
+}
+
+/** 2dp bold ink border in Pop mode, crisp 1dp hairline border in other themes. */
+@Composable
+fun bolPayCardBorder(): BorderStroke =
+    BorderStroke(
+        width = if (LocalPopStyle.current) 2.dp else 1.dp,
+        color = MaterialTheme.colorScheme.outline
+    )
 
 enum class BolPayPalette(val id: String, val label: String, val swatch: Color) {
     OCEAN("ocean", "Ocean", OceanPrimaryLight),
     VIOLET("violet", "Violet", VioletPrimaryLight),
     MONO("mono", "Mono", MonoPrimaryLight),
-    MINT("mint", "Mint", MintPrimaryLight);
+    POP("pop", "Pop", PopSecondaryLight);
 
     companion object {
-        fun fromId(id: String): BolPayPalette =
-            entries.firstOrNull { it.id == id } ?: OCEAN
+        fun fromId(id: String): BolPayPalette = when (id) {
+            "mint" -> POP // smooth migration for anyone who previously picked Mint
+            else -> entries.firstOrNull { it.id == id } ?: OCEAN
+        }
     }
 }
 
@@ -97,27 +141,27 @@ private fun buildLightScheme(palette: BolPayPalette): ColorScheme = when (palett
         outline = MonoBorderLight,
         outlineVariant = MonoBorderLight
     )
-    BolPayPalette.MINT -> lightColorScheme(
-        primary = MintPrimaryLight,
-        onPrimary = Color.White,
-        primaryContainer = MintContainerLight,
-        onPrimaryContainer = MintOnContainerLight,
-        secondary = MintSecondaryLight,
-        onSecondary = Color.White,
-        secondaryContainer = Color(0xFFDCFCE7),
-        onSecondaryContainer = Color(0xFF14532D),
+    BolPayPalette.POP -> lightColorScheme(
+        primary = PopPrimaryLight,
+        onPrimary = PopOnPrimaryLight,
+        primaryContainer = PopContainerLight,
+        onPrimaryContainer = PopOnContainerLight,
+        secondary = PopSecondaryLight,
+        onSecondary = PopPrimaryLight,
+        secondaryContainer = PopContainerLight,
+        onSecondaryContainer = PopPrimaryLight,
         error = AlertRed,
         onError = Color.White,
         errorContainer = AlertRedBg,
         onErrorContainer = Color(0xFF991B1B),
-        background = MintCanvasLight,
-        onBackground = MintInkLight,
-        surface = MintSurfaceLight,
-        onSurface = MintInkLight,
-        surfaceVariant = MintSubtleLight,
-        onSurfaceVariant = MintMutedLight,
-        outline = MintBorderLight,
-        outlineVariant = MintBorderLight
+        background = PopCanvasLight,
+        onBackground = PopInkLight,
+        surface = PopSurfaceLight,
+        onSurface = PopInkLight,
+        surfaceVariant = PopSubtleLight,
+        onSurfaceVariant = PopMutedLight,
+        outline = PopBorderLight,
+        outlineVariant = PopBorderLight
     )
 }
 
@@ -185,26 +229,26 @@ private fun buildDarkScheme(palette: BolPayPalette): ColorScheme = when (palette
         outline = MonoBorderDark,
         outlineVariant = MonoBorderDark
     )
-    BolPayPalette.MINT -> darkColorScheme(
-        primary = MintPrimaryDark,
-        onPrimary = Color(0xFF042F2E),
-        primaryContainer = MintContainerDark,
-        onPrimaryContainer = MintOnContainerDark,
-        secondary = MintSecondaryDark,
-        onSecondary = Color(0xFF052E16),
-        secondaryContainer = Color(0xFF103324),
-        onSecondaryContainer = Color(0xFFBBF7D0),
+    BolPayPalette.POP -> darkColorScheme(
+        primary = PopPrimaryDark,
+        onPrimary = PopOnPrimaryDark,
+        primaryContainer = PopContainerDark,
+        onPrimaryContainer = PopOnContainerDark,
+        secondary = PopSecondaryDark,
+        onSecondary = PopOnPrimaryDark,
+        secondaryContainer = PopContainerDark,
+        onSecondaryContainer = PopOnContainerDark,
         error = Color(0xFFF87171),
         errorContainer = Color(0xFF5C1B1B),
         onErrorContainer = Color(0xFFFEE2E2),
-        background = MintCanvasDark,
-        onBackground = MintInkDark,
-        surface = MintSurfaceDark,
-        onSurface = MintInkDark,
-        surfaceVariant = MintSubtleDark,
-        onSurfaceVariant = MintMutedDark,
-        outline = MintBorderDark,
-        outlineVariant = MintBorderDark
+        background = PopCanvasDark,
+        onBackground = PopInkDark,
+        surface = PopSurfaceDark,
+        onSurface = PopInkDark,
+        surfaceVariant = PopSubtleDark,
+        onSurfaceVariant = PopMutedDark,
+        outline = PopBorderDark,
+        outlineVariant = PopBorderDark
     )
 }
 
@@ -265,7 +309,11 @@ fun BolPayTheme(
         }
     }
 
-    CompositionLocalProvider(LocalReduceMotion provides reduceAnimations) {
+    val isPop = palette == BolPayPalette.POP
+    CompositionLocalProvider(
+        LocalReduceMotion provides reduceAnimations,
+        LocalPopStyle provides isPop
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = BolPayTypography,

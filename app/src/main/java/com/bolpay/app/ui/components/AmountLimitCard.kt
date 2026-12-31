@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bolpay.app.ui.theme.bolPayCardBorder
+import com.bolpay.app.ui.theme.popCardShadow
 
 /**
  * Clean amount ceiling card with smooth expand/collapse chip row and bouncy haptic taps.
@@ -61,10 +63,11 @@ fun AmountLimitCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .popCardShadow(cornerRadius = 20.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = bolPayCardBorder()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

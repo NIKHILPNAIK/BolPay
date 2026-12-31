@@ -1280,6 +1280,7 @@ private fun HomeFeedContent(
                     }
                     appFilterOptions.filter { it != "All" }.forEach { app ->
                         val selected = selectedAppFilter == app
+                        val (dotColor, _) = remember(app) { appBadgeStyle(app) }
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface,
@@ -1288,13 +1289,24 @@ private fun HomeFeedContent(
                                 selectedAppFilter = if (selected) "All" else app
                             }
                         ) {
-                            Text(
-                                text = app,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) MaterialTheme.colorScheme.onSecondary else dotColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = app,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }

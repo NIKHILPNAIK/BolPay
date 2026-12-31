@@ -30,7 +30,7 @@ object AppPrefsKeys {
     val VOICE_NAME_PREFIX = "voice_name_"
     val PREFER_HD_VOICE_KEY = booleanPreferencesKey("prefer_hd_voice")
     val VAULT_PIN_HASH_KEY = stringPreferencesKey("vault_pin_hash")
-    val THEME_PALETTE_KEY = stringPreferencesKey("theme_palette") // ocean | violet | mono | mint
+    val THEME_PALETTE_KEY = stringPreferencesKey("theme_palette") // ocean | violet | mono | pop
     val APPEARANCE_MODE_KEY = stringPreferencesKey("appearance_mode") // system | light | dark
     val REDUCE_ANIMATIONS_KEY = booleanPreferencesKey("reduce_animations") // true = minimal motion for low-end devices
     val QUIET_HOURS_ENABLED_KEY = booleanPreferencesKey("quiet_hours_enabled")

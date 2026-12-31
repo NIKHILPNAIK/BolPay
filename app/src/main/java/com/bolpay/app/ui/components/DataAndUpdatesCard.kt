@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bolpay.app.ui.theme.bolPayCardBorder
+import com.bolpay.app.ui.theme.popCardShadow
 
 /**
  * Backup & Restore (encrypted .bolpay local file) and manual GitHub Releases update checker.
@@ -48,10 +50,11 @@ fun DataAndUpdatesCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .popCardShadow(cornerRadius = 20.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = bolPayCardBorder()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Encrypted Backup & Restore
