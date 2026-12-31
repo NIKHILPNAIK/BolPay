@@ -12,8 +12,8 @@ android {
         applicationId = "com.bolpay.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3"
+        versionCode = 7
+        versionName = "1.4"
     }
 
     val keystorePath = System.getenv("KEYSTORE_PATH")
@@ -32,7 +32,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {

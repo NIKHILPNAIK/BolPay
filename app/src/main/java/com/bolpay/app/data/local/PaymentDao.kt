@@ -18,6 +18,25 @@ interface PaymentDao {
     @Query("SELECT * FROM payments ORDER BY timestamp DESC")
     fun getAll(): Flow<List<PaymentEntity>>
 
+    @Query("SELECT * FROM payments ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<PaymentEntity>>
+
+    @Query("SELECT COUNT(*) FROM payments")
+    fun observeCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT * FROM payments
+        WHERE COALESCE(sender_name, '') LIKE '%' || :query || '%'
+           OR amount LIKE '%' || :query || '%'
+           OR app_name LIKE '%' || :query || '%'
+           OR raw_message LIKE '%' || :query || '%'
+        ORDER BY timestamp DESC
+        LIMIT :limit
+        """
+    )
+    fun searchRecent(query: String, limit: Int): Flow<List<PaymentEntity>>
+
     @Query("SELECT * FROM payments ORDER BY timestamp DESC")
     suspend fun getAllOnce(): List<PaymentEntity>
 

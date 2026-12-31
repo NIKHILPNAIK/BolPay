@@ -30,14 +30,14 @@ object AppPrefsKeys {
     val VOICE_NAME_PREFIX = "voice_name_"
     val PREFER_HD_VOICE_KEY = booleanPreferencesKey("prefer_hd_voice")
     val VAULT_PIN_HASH_KEY = stringPreferencesKey("vault_pin_hash")
-    val THEME_PALETTE_KEY = stringPreferencesKey("theme_palette") // ocean | violet | mono | pop
+    val THEME_PALETTE_KEY = stringPreferencesKey("theme_palette") // neo | coral | mono | pop
     val APPEARANCE_MODE_KEY = stringPreferencesKey("appearance_mode") // system | light | dark
     val REDUCE_ANIMATIONS_KEY = booleanPreferencesKey("reduce_animations") // true = minimal motion for low-end devices
     val QUIET_HOURS_ENABLED_KEY = booleanPreferencesKey("quiet_hours_enabled")
     val QUIET_HOURS_START_MIN_KEY = intPreferencesKey("quiet_hours_start_min") // minutes since midnight
     val QUIET_HOURS_END_MIN_KEY = intPreferencesKey("quiet_hours_end_min")
-    val USE_DYNAMIC_COLOR_KEY = booleanPreferencesKey("use_dynamic_color") // Material You (Android 12+)
     val COMPACT_DENSITY_KEY = booleanPreferencesKey("compact_density") // tighter payment list rows
+    val SMS_FALLBACK_ENABLED_KEY = booleanPreferencesKey("sms_fallback_enabled") // opt-in bank SMS fallback
     val AUTO_CLEAN_DAYS_KEY = intPreferencesKey("auto_clean_days") // 0 = off | 30 | 90 | 180
     val DEBUG_LOG_ENABLED_KEY = booleanPreferencesKey("debug_log_enabled") // local-only notification debugger
     const val APP_CHIME_PATH_PREFIX = "custom_chime_path_"
@@ -117,11 +117,11 @@ suspend fun Context.saveQuietHours(enabled: Boolean, startMin: Int, endMin: Int)
 suspend fun Context.saveQuietHoursEnabled(enabled: Boolean) =
     dataStore.edit { it[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] = enabled }
 
-suspend fun Context.saveUseDynamicColor(enabled: Boolean) =
-    dataStore.edit { it[AppPrefsKeys.USE_DYNAMIC_COLOR_KEY] = enabled }
-
 suspend fun Context.saveCompactDensity(compact: Boolean) =
     dataStore.edit { it[AppPrefsKeys.COMPACT_DENSITY_KEY] = compact }
+
+suspend fun Context.saveSmsFallbackEnabled(enabled: Boolean) =
+    dataStore.edit { it[AppPrefsKeys.SMS_FALLBACK_ENABLED_KEY] = enabled }
 
 suspend fun Context.saveAutoCleanDays(days: Int) =
     dataStore.edit { it[AppPrefsKeys.AUTO_CLEAN_DAYS_KEY] = days }
@@ -188,7 +188,7 @@ val Context.vaultPinHash: Flow<String>
     get() = dataStore.data.map { it[AppPrefsKeys.VAULT_PIN_HASH_KEY] ?: "" }.distinctUntilChanged()
 
 val Context.themePalette: Flow<String>
-    get() = dataStore.data.map { it[AppPrefsKeys.THEME_PALETTE_KEY] ?: "ocean" }.distinctUntilChanged()
+    get() = dataStore.data.map { it[AppPrefsKeys.THEME_PALETTE_KEY] ?: "neo" }.distinctUntilChanged()
 
 val Context.appearanceMode: Flow<String>
     get() = dataStore.data.map { it[AppPrefsKeys.APPEARANCE_MODE_KEY] ?: "system" }.distinctUntilChanged()
@@ -205,11 +205,11 @@ val Context.quietHoursStartMin: Flow<Int>
 val Context.quietHoursEndMin: Flow<Int>
     get() = dataStore.data.map { it[AppPrefsKeys.QUIET_HOURS_END_MIN_KEY] ?: (7 * 60) }.distinctUntilChanged()
 
-val Context.useDynamicColor: Flow<Boolean>
-    get() = dataStore.data.map { it[AppPrefsKeys.USE_DYNAMIC_COLOR_KEY] ?: false }.distinctUntilChanged()
-
 val Context.compactDensity: Flow<Boolean>
     get() = dataStore.data.map { it[AppPrefsKeys.COMPACT_DENSITY_KEY] ?: false }.distinctUntilChanged()
+
+val Context.smsFallbackEnabled: Flow<Boolean>
+    get() = dataStore.data.map { it[AppPrefsKeys.SMS_FALLBACK_ENABLED_KEY] ?: false }.distinctUntilChanged()
 
 val Context.autoCleanDays: Flow<Int>
     get() = dataStore.data.map { it[AppPrefsKeys.AUTO_CLEAN_DAYS_KEY] ?: 0 }.distinctUntilChanged()

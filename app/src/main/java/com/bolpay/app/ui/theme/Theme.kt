@@ -1,7 +1,6 @@
 package com.bolpay.app.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -9,8 +8,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,24 +20,26 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.bolpay.app.ui.components.LocalReduceMotion
 
-/** True only when the Neo-Brutalist "Pop" theme is active. */
+/** True when a Neubrutalist palette ("Neo" or "Pop") is active. */
 val LocalPopStyle = compositionLocalOf { false }
 
+/** Border width for Neubrutalist cards: 2.5dp for Neo, 2dp for Pop, 1dp for minimal themes. */
+val LocalBrutalBorderWidth = compositionLocalOf { 1.dp }
+
 /**
- * Draws a crisp hard-offset shadow (Neo-Brutalist tactile pop look) when [LocalPopStyle] is active;
- * completely zero-cost no-op for Ocean, Violet, and Mono themes.
+ * Draws a crisp hard-offset shadow (Neubrutalist look) when a brutalist palette (Neo or Pop) is active;
+ * completely zero-cost no-op for Coral and Mono themes.
  */
 @Composable
 fun Modifier.popCardShadow(
     cornerRadius: Dp = 20.dp,
-    offset: Dp = 3.5.dp
+    offset: Dp = 4.dp
 ): Modifier {
     if (!LocalPopStyle.current) return this
     val shadowColor = MaterialTheme.colorScheme.outline
@@ -56,72 +55,74 @@ fun Modifier.popCardShadow(
     }
 }
 
-/** 2dp bold ink border in Pop mode, crisp 1dp hairline border in other themes. */
+/** Bold ink border in Neo (2.5dp) / Pop (2dp) mode, crisp 1dp hairline border in Coral/Mono. */
 @Composable
 fun bolPayCardBorder(): BorderStroke =
     BorderStroke(
-        width = if (LocalPopStyle.current) 2.dp else 1.dp,
+        width = LocalBrutalBorderWidth.current,
         color = MaterialTheme.colorScheme.outline
     )
 
 enum class BolPayPalette(val id: String, val label: String, val swatch: Color) {
-    OCEAN("ocean", "Ocean", OceanPrimaryLight),
-    VIOLET("violet", "Violet", VioletPrimaryLight),
+    NEO("neo", "Neo", NeoPrimaryLight),
+    CORAL("coral", "Coral", CoralPrimaryLight),
     MONO("mono", "Mono", MonoPrimaryLight),
     POP("pop", "Pop", PopSecondaryLight);
 
     companion object {
         fun fromId(id: String): BolPayPalette = when (id) {
-            "mint" -> POP // smooth migration for anyone who previously picked Mint
-            else -> entries.firstOrNull { it.id == id } ?: OCEAN
+            "ocean" -> NEO     // smooth migration for previous Ocean users
+            "mint" -> POP      // smooth migration for previous Mint users
+            "violet" -> CORAL  // smooth migration for previous Violet users
+            else -> entries.firstOrNull { it.id == id } ?: NEO
         }
     }
 }
 
 private fun buildLightScheme(palette: BolPayPalette): ColorScheme = when (palette) {
-    BolPayPalette.OCEAN -> lightColorScheme(
-        primary = OceanPrimaryLight,
-        onPrimary = Color.White,
-        primaryContainer = OceanContainerLight,
-        onPrimaryContainer = OceanOnContainerLight,
-        secondary = OceanSecondaryLight,
-        onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE0F2FE),
-        onSecondaryContainer = Color(0xFF075985),
+    BolPayPalette.NEO -> lightColorScheme(
+        primary = NeoPrimaryLight,
+        onPrimary = NeoOnPrimaryLight,
+        primaryContainer = NeoContainerLight,
+        onPrimaryContainer = NeoOnContainerLight,
+        secondary = NeoSecondaryLight,
+        onSecondary = NeoInkLight,
+        secondaryContainer = Color(0xFFECFCCB),
+        onSecondaryContainer = NeoInkLight,
         error = AlertRed,
         onError = Color.White,
         errorContainer = AlertRedBg,
         onErrorContainer = Color(0xFF991B1B),
-        background = OceanCanvasLight,
-        onBackground = OceanInkLight,
-        surface = OceanSurfaceLight,
-        onSurface = OceanInkLight,
-        surfaceVariant = OceanSubtleLight,
-        onSurfaceVariant = OceanMutedLight,
-        outline = OceanBorderLight,
-        outlineVariant = OceanBorderLight
+        background = NeoCanvasLight,
+        onBackground = NeoInkLight,
+        surface = NeoSurfaceLight,
+        onSurface = NeoInkLight,
+        surfaceVariant = NeoSubtleLight,
+        onSurfaceVariant = NeoMutedLight,
+        outline = NeoBorderLight,
+        outlineVariant = NeoBorderLight
     )
-    BolPayPalette.VIOLET -> lightColorScheme(
-        primary = VioletPrimaryLight,
+    BolPayPalette.CORAL -> lightColorScheme(
+        primary = CoralPrimaryLight,
         onPrimary = Color.White,
-        primaryContainer = VioletContainerLight,
-        onPrimaryContainer = VioletOnContainerLight,
-        secondary = VioletSecondaryLight,
+        primaryContainer = CoralContainerLight,
+        onPrimaryContainer = CoralOnContainerLight,
+        secondary = CoralSecondaryLight,
         onSecondary = Color.White,
-        secondaryContainer = Color(0xFFFAE8FF),
-        onSecondaryContainer = Color(0xFF701A75),
+        secondaryContainer = Color(0xFFFEF3C7),
+        onSecondaryContainer = Color(0xFF78350F),
         error = AlertRed,
         onError = Color.White,
         errorContainer = AlertRedBg,
         onErrorContainer = Color(0xFF991B1B),
-        background = VioletCanvasLight,
-        onBackground = VioletInkLight,
-        surface = VioletSurfaceLight,
-        onSurface = VioletInkLight,
-        surfaceVariant = VioletSubtleLight,
-        onSurfaceVariant = VioletMutedLight,
-        outline = VioletBorderLight,
-        outlineVariant = VioletBorderLight
+        background = CoralCanvasLight,
+        onBackground = CoralInkLight,
+        surface = CoralSurfaceLight,
+        onSurface = CoralInkLight,
+        surfaceVariant = CoralSubtleLight,
+        onSurfaceVariant = CoralMutedLight,
+        outline = CoralBorderLight,
+        outlineVariant = CoralBorderLight
     )
     BolPayPalette.MONO -> lightColorScheme(
         primary = MonoPrimaryLight,
@@ -170,47 +171,47 @@ private fun buildLightScheme(palette: BolPayPalette): ColorScheme = when (palett
 }
 
 private fun buildDarkScheme(palette: BolPayPalette): ColorScheme = when (palette) {
-    BolPayPalette.OCEAN -> darkColorScheme(
-        primary = OceanPrimaryDark,
-        onPrimary = Color.White,
-        primaryContainer = OceanContainerDark,
-        onPrimaryContainer = OceanOnContainerDark,
-        secondary = OceanSecondaryDark,
-        onSecondary = Color(0xFF082F49),
-        secondaryContainer = Color(0xFF163A59),
-        onSecondaryContainer = Color(0xFFBAE6FD),
+    BolPayPalette.NEO -> darkColorScheme(
+        primary = NeoPrimaryDark,
+        onPrimary = NeoOnPrimaryDark,
+        primaryContainer = NeoContainerDark,
+        onPrimaryContainer = NeoOnContainerDark,
+        secondary = NeoSecondaryDark,
+        onSecondary = NeoOnPrimaryDark,
+        secondaryContainer = Color(0xFF203011),
+        onSecondaryContainer = Color(0xFFD9F99D),
         error = Color(0xFFF87171),
         errorContainer = Color(0xFF5C1B1B),
         onErrorContainer = Color(0xFFFEE2E2),
-        background = OceanCanvasDark,
-        onBackground = OceanInkDark,
-        surface = OceanSurfaceDark,
-        onSurface = OceanInkDark,
-        surfaceVariant = OceanSubtleDark,
-        onSurfaceVariant = OceanMutedDark,
-        outline = OceanBorderDark,
-        outlineVariant = OceanBorderDark
+        background = NeoCanvasDark,
+        onBackground = NeoInkDark,
+        surface = NeoSurfaceDark,
+        onSurface = NeoInkDark,
+        surfaceVariant = NeoSubtleDark,
+        onSurfaceVariant = NeoMutedDark,
+        outline = NeoBorderDark,
+        outlineVariant = NeoBorderDark
     )
-    BolPayPalette.VIOLET -> darkColorScheme(
-        primary = VioletPrimaryDark,
-        onPrimary = Color(0xFF210A47),
-        primaryContainer = VioletContainerDark,
-        onPrimaryContainer = VioletOnContainerDark,
-        secondary = VioletSecondaryDark,
-        onSecondary = Color(0xFF3B0764),
-        secondaryContainer = Color(0xFF42154A),
-        onSecondaryContainer = Color(0xFFF5D0FE),
+    BolPayPalette.CORAL -> darkColorScheme(
+        primary = CoralPrimaryDark,
+        onPrimary = Color(0xFF2B0E07),
+        primaryContainer = CoralContainerDark,
+        onPrimaryContainer = CoralOnContainerDark,
+        secondary = CoralSecondaryDark,
+        onSecondary = Color(0xFF2B1B03),
+        secondaryContainer = Color(0xFF3A2910),
+        onSecondaryContainer = Color(0xFFFDE68A),
         error = Color(0xFFF87171),
         errorContainer = Color(0xFF5C1B1B),
         onErrorContainer = Color(0xFFFEE2E2),
-        background = VioletCanvasDark,
-        onBackground = VioletInkDark,
-        surface = VioletSurfaceDark,
-        onSurface = VioletInkDark,
-        surfaceVariant = VioletSubtleDark,
-        onSurfaceVariant = VioletMutedDark,
-        outline = VioletBorderDark,
-        outlineVariant = VioletBorderDark
+        background = CoralCanvasDark,
+        onBackground = CoralInkDark,
+        surface = CoralSurfaceDark,
+        onSurface = CoralInkDark,
+        surfaceVariant = CoralSubtleDark,
+        onSurfaceVariant = CoralMutedDark,
+        outline = CoralBorderDark,
+        outlineVariant = CoralBorderDark
     )
     BolPayPalette.MONO -> darkColorScheme(
         primary = MonoPrimaryDark,
@@ -258,13 +259,11 @@ private fun buildDarkScheme(palette: BolPayPalette): ColorScheme = when (palette
 
 @Composable
 fun BolPayTheme(
-    paletteId: String = "ocean",
+    paletteId: String = "neo",
     appearanceMode: String = "system",
-    useDynamicColor: Boolean = false,
     reduceAnimations: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (appearanceMode) {
         "light" -> false
@@ -272,13 +271,7 @@ fun BolPayTheme(
         else -> systemDark
     }
     val palette = BolPayPalette.fromId(paletteId)
-    val dynamicActive = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val targetScheme = when {
-        dynamicActive && darkTheme -> dynamicDarkColorScheme(context)
-        dynamicActive -> dynamicLightColorScheme(context)
-        darkTheme -> buildDarkScheme(palette)
-        else -> buildLightScheme(palette)
-    }
+    val targetScheme = if (darkTheme) buildDarkScheme(palette) else buildLightScheme(palette)
 
     // Smooth cross-fade color transitions when switching palettes or Light/Dark mode
     val colorScheme = if (reduceAnimations) {
@@ -321,10 +314,16 @@ fun BolPayTheme(
         }
     }
 
-    val isPop = !dynamicActive && palette == BolPayPalette.POP
+    val isBrutal = palette == BolPayPalette.POP || palette == BolPayPalette.NEO
+    val borderWidth = when (palette) {
+        BolPayPalette.NEO -> 2.5.dp
+        BolPayPalette.POP -> 2.dp
+        else -> 1.dp
+    }
     CompositionLocalProvider(
         LocalReduceMotion provides reduceAnimations,
-        LocalPopStyle provides isPop
+        LocalPopStyle provides isBrutal,
+        LocalBrutalBorderWidth provides borderWidth
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

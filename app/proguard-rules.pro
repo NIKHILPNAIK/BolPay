@@ -1,14 +1,18 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /Users/.../build/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.kts.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
 # Keep Room entities and DAOs
 -keep class com.bolpay.app.data.local.** { *; }
 
-# Keep TTS and service classes
+# Keep Android entry points (services, receivers, widgets, activity)
 -keep class com.bolpay.app.service.** { *; }
+-keep class com.bolpay.app.widget.** { *; }
+
+# Keep DataStore protobuf runtime and Biometric prompt internals cleanly
+-keep class androidx.datastore.** { *; }
+-keep class androidx.biometric.** { *; }
+
+# Keep Room-generated implementation classes
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+
+# Keep org.json models & prevent stripping of line numbers for clean crash traces
+-keepattributes SourceFile,LineNumberTable
+-dontwarn java.lang.invoke.**

@@ -100,6 +100,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         Log.i(TAG, "PaymentAnnouncerService created")
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         duplicateFilter = DuplicateFilter()
@@ -276,92 +277,12 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         }
 
         for (extracted in extractedList) {
-            Log.i(TAG, "Notif [$packageName] sender=${extracted.sender} eventId=${extracted.eventId} texts=${extracted.texts}")
-
-            val result = NotificationParser.parseWithReason(
+            processParsedEntry(
                 packageName = packageName,
                 texts = extracted.texts,
-                duplicateFilter = duplicateFilter,
                 explicitSender = extracted.sender,
                 eventId = extracted.eventId
             )
-            val parsed = when (result) {
-                is ParseResult.Success -> result.payment
-                is ParseResult.Ignored -> {
-                    Log.i(TAG, "Ignored $packageName: ${result.reason}")
-                    if (debugLogEnabled) {
-                        val status = if (result.reason.contains("duplicate", ignoreCase = true)) "SKIPPED_DUP" else "IGNORED"
-                        DebugLogStore.record(applicationContext, packageName.substringAfterLast('.'), status, result.reason)
-                    }
-                    continue
-                }
-            }
-
-            Log.i(TAG, "Parsed payment: ${parsed.amount} on ${parsed.appName} (sender=${parsed.senderName})")
-
-            // Always persist detected payments to Room history so the user never misses a record
-            saveToDb(parsed)
-
-            if (announcementsPaused) {
-                Log.i(TAG, "Saved silently (announcements paused): ${parsed.amount}")
-                if (debugLogEnabled) {
-                    DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_PAUSED", "${parsed.amount} (muted)")
-                }
-                continue
-            }
-
-            if (QuietHours.isActiveNow(quietHoursEnabled, quietHoursStartMin, quietHoursEndMin)) {
-                Log.i(
-                    TAG,
-                    "Saved silently (quiet hours ${QuietHours.formatMinutes(quietHoursStartMin)}-" +
-                        "${QuietHours.formatMinutes(quietHoursEndMin)}): ${parsed.amount}"
-                )
-                if (debugLogEnabled) {
-                    DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_QUIET", "${parsed.amount} (quiet hours)")
-                }
-                continue
-            }
-
-            // Amount ceiling gate (controls voice/chime announcement only)
-            if (thresholdEnabled) {
-                val amountValue = parsed.amount
-                    .replace("₹", "")
-                    .replace(",", "")
-                    .trim()
-                    .toDoubleOrNull() ?: 0.0
-                val limit = maxAnnounceAmount.toDoubleOrNull() ?: 2000.0
-                if (amountValue > limit) {
-                    Log.i(TAG, "Saved silently (above limit): ${parsed.amount} > ₹$maxAnnounceAmount")
-                    if (debugLogEnabled) {
-                        DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_LIMIT", "${parsed.amount} > ₹$maxAnnounceAmount")
-                    }
-                    continue
-                }
-            }
-
-            if (isPhoneCallActive()) {
-                Log.i(TAG, "Phone call active — queued alert: ${parsed.amount} on ${parsed.appName}")
-                CallQueueStore.enqueue(
-                    applicationContext,
-                    QueuedPaymentAlert(
-                        amount = parsed.amount,
-                        appName = parsed.appName,
-                        senderName = parsed.senderName,
-                        timestamp = System.currentTimeMillis()
-                    )
-                )
-                if (debugLogEnabled) {
-                    DebugLogStore.record(applicationContext, parsed.appName, "QUEUED_CALL", "${parsed.amount} (active call)")
-                }
-                scheduleCallQueueDrain()
-                continue
-            }
-
-            if (debugLogEnabled) {
-                val who = parsed.senderName?.takeIf { it.isNotBlank() } ?: "unknown"
-                DebugLogStore.record(applicationContext, parsed.appName, "ANNOUNCED", "${parsed.amount} from $who")
-            }
-            announce(parsed)
         }
     }
 
@@ -681,6 +602,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
     override fun onDestroy() {
         super.onDestroy()
+        if (activeInstance === this) activeInstance = null
         Log.i(TAG, "PaymentAnnouncerService destroyed")
         cancelPendingSpeak()
         mainHandler.removeCallbacksAndMessages(null)
@@ -718,8 +640,145 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         releaseAudioFocus()
     }
 
+    private fun processParsedEntry(
+        packageName: String,
+        texts: List<String>,
+        explicitSender: String?,
+        eventId: String?
+    ) {
+        Log.i(TAG, "Notif [$packageName] sender=$explicitSender eventId=$eventId texts=$texts")
+
+        val result = NotificationParser.parseWithReason(
+            packageName = packageName,
+            texts = texts,
+            duplicateFilter = duplicateFilter,
+            explicitSender = explicitSender,
+            eventId = eventId
+        )
+        val parsed = when (result) {
+            is ParseResult.Success -> result.payment
+            is ParseResult.Ignored -> {
+                Log.i(TAG, "Ignored $packageName: ${result.reason}")
+                if (debugLogEnabled) {
+                    val status = if (result.reason.contains("duplicate", ignoreCase = true)) "SKIPPED_DUP" else "IGNORED"
+                    DebugLogStore.record(applicationContext, packageName.substringAfterLast('.'), status, result.reason)
+                }
+                return
+            }
+        }
+
+        Log.i(TAG, "Parsed payment: ${parsed.amount} on ${parsed.appName} (sender=${parsed.senderName})")
+
+        // Always persist detected payments to Room history so the user never misses a record
+        saveToDb(parsed)
+
+        if (announcementsPaused) {
+            Log.i(TAG, "Saved silently (announcements paused): ${parsed.amount}")
+            if (debugLogEnabled) {
+                DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_PAUSED", "${parsed.amount} (muted)")
+            }
+            return
+        }
+
+        if (QuietHours.isActiveNow(quietHoursEnabled, quietHoursStartMin, quietHoursEndMin)) {
+            Log.i(
+                TAG,
+                "Saved silently (quiet hours ${QuietHours.formatMinutes(quietHoursStartMin)}-" +
+                    "${QuietHours.formatMinutes(quietHoursEndMin)}): ${parsed.amount}"
+            )
+            if (debugLogEnabled) {
+                DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_QUIET", "${parsed.amount} (quiet hours)")
+            }
+            return
+        }
+
+        // Amount ceiling gate (controls voice/chime announcement only)
+        if (thresholdEnabled) {
+            val amountValue = parsed.amount
+                .replace("₹", "")
+                .replace(",", "")
+                .trim()
+                .toDoubleOrNull() ?: 0.0
+            val limit = maxAnnounceAmount.toDoubleOrNull() ?: 2000.0
+            if (amountValue > limit) {
+                Log.i(TAG, "Saved silently (above limit): ${parsed.amount} > ₹$maxAnnounceAmount")
+                if (debugLogEnabled) {
+                    DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_LIMIT", "${parsed.amount} > ₹$maxAnnounceAmount")
+                }
+                return
+            }
+        }
+
+        if (isPhoneCallActive()) {
+            Log.i(TAG, "Phone call active — queued alert: ${parsed.amount} on ${parsed.appName}")
+            CallQueueStore.enqueue(
+                applicationContext,
+                QueuedPaymentAlert(
+                    amount = parsed.amount,
+                    appName = parsed.appName,
+                    senderName = parsed.senderName,
+                    timestamp = System.currentTimeMillis()
+                )
+            )
+            if (debugLogEnabled) {
+                DebugLogStore.record(applicationContext, parsed.appName, "QUEUED_CALL", "${parsed.amount} (active call)")
+            }
+            scheduleCallQueueDrain()
+            return
+        }
+
+        if (debugLogEnabled) {
+            val who = parsed.senderName?.takeIf { it.isNotBlank() } ?: "unknown"
+            DebugLogStore.record(applicationContext, parsed.appName, "ANNOUNCED", "${parsed.amount} from $who")
+        }
+        announce(parsed)
+    }
+
     companion object {
         private const val TAG = "BolPay"
+        @Volatile private var activeInstance: PaymentAnnouncerService? = null
+
+        /** Reuses the active service's parser/dedup/single TTS engine when an opt-in bank SMS arrives. */
+        fun handleExternalSms(context: Context, sender: String, body: String) {
+            val svc = activeInstance
+            val texts = listOf(sender, body).filter { it.isNotBlank() }
+            if (svc != null) {
+                svc.serviceScope.launch {
+                    svc.processParsedEntry(
+                        packageName = "com.google.android.apps.messaging",
+                        texts = texts,
+                        explicitSender = sender.takeIf { it.isNotBlank() },
+                        eventId = "sms|$sender|${body.hashCode()}"
+                    )
+                }
+            } else {
+                // Listener not bound — still persist valid incoming bank SMS to Room
+                val res = NotificationParser.parseWithReason(
+                    packageName = "com.google.android.apps.messaging",
+                    texts = texts,
+                    duplicateFilter = DuplicateFilter(),
+                    explicitSender = sender.takeIf { it.isNotBlank() },
+                    eventId = "sms|$sender|${body.hashCode()}"
+                )
+                if (res is ParseResult.Success) {
+                    val parsed = res.payment
+                    kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                        runCatching {
+                            AppDatabase.getDatabase(context).paymentDao().insert(
+                                PaymentEntity(
+                                    amount = parsed.amount,
+                                    senderName = parsed.senderName,
+                                    appName = parsed.appName,
+                                    timestamp = System.currentTimeMillis(),
+                                    rawMessage = parsed.rawMessage
+                                )
+                            )
+                            BolPayWidgetProvider.refreshAll(context)
+                        }
+                    }
+                }
+            }
+        }
 
         fun openNotificationAccessSettings(): Intent =
             Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")

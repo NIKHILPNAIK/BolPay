@@ -1,6 +1,5 @@
 package com.bolpay.app.ui.components
 
-import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ViewStream
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,18 +48,15 @@ import com.bolpay.app.ui.theme.popCardShadow
 fun ThemeSettingsCard(
     paletteId: String,
     appearanceMode: String,
-    useDynamicColor: Boolean,
     compactDensity: Boolean,
     reduceAnimations: Boolean,
     onSelectPalette: (String) -> Unit,
     onSelectAppearance: (String) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
     onToggleCompactDensity: (Boolean) -> Unit,
     onToggleReduceAnimations: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val modes = listOf("system" to "Auto", "light" to "Light", "dark" to "Dark")
-    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     Surface(
         modifier = modifier
@@ -111,7 +106,7 @@ fun ThemeSettingsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BolPayPalette.entries.forEach { pal ->
-                    val selected = !useDynamicColor && pal.id == paletteId
+                    val selected = pal.id == paletteId
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -119,10 +114,7 @@ fun ThemeSettingsCard(
                         border = if (selected) BorderStroke(1.5.dp, pal.swatch) else null,
                         modifier = Modifier
                             .weight(1f)
-                            .bouncyClick(pressedScale = 0.93f) {
-                                if (useDynamicColor) onToggleDynamicColor(false)
-                                onSelectPalette(pal.id)
-                            }
+                            .bouncyClick(pressedScale = 0.93f) { onSelectPalette(pal.id) }
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 10.dp),
@@ -192,20 +184,6 @@ fun ThemeSettingsCard(
                         )
                     }
                 }
-            }
-
-            if (supportsDynamic) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.outline
-                )
-                ThemeToggleRow(
-                    icon = Icons.Rounded.Wallpaper,
-                    title = "Material You",
-                    subtitle = "Match colors from your phone wallpaper",
-                    checked = useDynamicColor,
-                    onCheckedChange = onToggleDynamicColor
-                )
             }
 
             HorizontalDivider(

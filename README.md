@@ -46,7 +46,7 @@ Most physical soundboxes charge monthly rentals, and many announcer apps leak no
 - **Quiet Hours Schedule** — auto-mute spoken alerts overnight (e.g., `10:30 PM → 7:00 AM`) while still logging every incoming payment silently.
 - **Encrypted Local Backup & Restore (AES-256-GCM)** — export and restore your full payment history and preferences as a passphrase-locked `.bolpay` file when switching phones.
 - **Manual In-App Update Checker** — checks GitHub Releases **only** when you explicitly tap *Check for Updates* in Settings (zero background network traffic).
-- **4 Live Themes + Material You + Compact Density** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Pop** (golden micro-dot hero, `2dp` ink borders & hard offset shadows), or enable **Material You** wallpaper colors on Android 12+. Includes **Compact Payment List** for dense shop views and **Reduce Animations** (ON by default).
+- **4 Live Themes + Compact Density** — switch instantly between **Neo** (electric cobalt Neubrutalism with `2.5dp` ink borders & hard shadows), **Coral**, **Mono**, and **Pop** (golden micro-dot hero, `2dp` borders & hard shadows) in **Auto / Light / Dark** mode. Organized cleanly into 4 calm Settings tabs (**Sound / Look / Rules / Data**) with **Compact Payment List** and **Reduce Animations** (ON by default).
 - **Missed-Alert Call Queue** — payments arriving during phone calls are saved immediately and queued silently, then announced automatically after your call ends (or via the Home tap-to-hear banner).
 - **Auto-Clean Old History & Local Debugger** — optionally auto-delete records older than `30`, `90`, or `180` days, and inspect a collapsible local-only log of the last 20 notification decisions (*Announced*, *Queued*, *Skipped*, *Ignored*) with 1-tap copy.
 - **History Search & Filters** — instant search across sender name, amount, app, or raw alert text, paired with `All`, `Today`, `Yesterday`, `7 Days`, and per-app filter chips.
@@ -82,7 +82,7 @@ app/src/main/java/com/bolpay/app/
 ├── ui/
 │   ├── screens/HomeScreen.kt            # LazyColumn Home, Settings, Vault & Detail sheet
 │   ├── components/                      # Bento hero, Vault, Theme/Voice/Limit/Volume cards, Motion
-│   └── theme/                           # Ocean, Violet, Mono & Pop palettes + typography
+│   └── theme/                           # Neo, Coral, Mono & Pop palettes + typography
 └── utils/
     ├── DuplicateFilter.kt               # Event-ID + cross-app normalized-amount deduplication
     ├── SpeechFormatter.kt               # 6-language phonetic phrasing & 4 templates

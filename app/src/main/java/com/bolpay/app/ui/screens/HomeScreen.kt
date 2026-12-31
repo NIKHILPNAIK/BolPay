@@ -1,7 +1,10 @@
 package com.bolpay.app.ui.screens
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -144,22 +147,23 @@ import com.bolpay.app.data.prefs.savePreferHdVoice
 import com.bolpay.app.data.prefs.saveQuietHours
 import com.bolpay.app.data.prefs.saveQuietHoursEnabled
 import com.bolpay.app.data.prefs.saveReduceAnimations
+import com.bolpay.app.data.prefs.saveSmsFallbackEnabled
 import com.bolpay.app.data.prefs.saveSpeechRate
 import com.bolpay.app.data.prefs.saveThemePalette
 import com.bolpay.app.data.prefs.saveThresholdEnabled
-import com.bolpay.app.data.prefs.saveUseDynamicColor
 import com.bolpay.app.data.prefs.saveVaultPinHash
 import com.bolpay.app.data.prefs.saveVoiceName
+import com.bolpay.app.data.prefs.smsFallbackEnabled
 import com.bolpay.app.data.prefs.speechRate
 import com.bolpay.app.data.prefs.themePalette
 import com.bolpay.app.data.prefs.thresholdEnabled
-import com.bolpay.app.data.prefs.useDynamicColor
 import com.bolpay.app.data.prefs.vaultPinHash
 import com.bolpay.app.data.prefs.voiceNameFor
 import com.bolpay.app.ui.components.AmountLimitCard
 import com.bolpay.app.ui.components.BolPayMark
 import com.bolpay.app.ui.components.CollectionVaultScreen
 import com.bolpay.app.ui.components.DataAndUpdatesCard
+import com.bolpay.app.ui.components.KeepAliveCard
 import com.bolpay.app.ui.components.LanguageToggle
 import com.bolpay.app.ui.components.LocalReduceMotion
 import com.bolpay.app.ui.components.PaymentCard
@@ -179,6 +183,8 @@ import com.bolpay.app.ui.theme.SuccessGreenBg
 import com.bolpay.app.ui.theme.SuccessGreenDark
 import com.bolpay.app.ui.theme.WarningAmber
 import com.bolpay.app.ui.theme.WarningAmberBg
+import com.bolpay.app.ui.theme.bolPayCardBorder
+import com.bolpay.app.ui.theme.popCardShadow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
@@ -241,9 +247,8 @@ fun HomeUi(
     }.collectAsState(initial = "")
     val preferHdVoice by remember(context) { context.preferHdVoice }.collectAsState(initial = true)
     val vaultPinHash by remember(context) { context.vaultPinHash }.collectAsState(initial = "")
-    val themePalette by remember(context) { context.themePalette }.collectAsState(initial = "ocean")
+    val themePalette by remember(context) { context.themePalette }.collectAsState(initial = "neo")
     val appearanceMode by remember(context) { context.appearanceMode }.collectAsState(initial = "system")
-    val useDynamicColor by remember(context) { context.useDynamicColor }.collectAsState(initial = false)
     val compactDensity by remember(context) { context.compactDensity }.collectAsState(initial = false)
     val reduceAnimations by remember(context) { context.reduceAnimations }.collectAsState(initial = true)
     val autoCleanDays by remember(context) { context.autoCleanDays }.collectAsState(initial = 0)
@@ -251,6 +256,7 @@ fun HomeUi(
     val quietHoursEnabled by remember(context) { context.quietHoursEnabled }.collectAsState(initial = false)
     val quietHoursStartMin by remember(context) { context.quietHoursStartMin }.collectAsState(initial = 22 * 60 + 30)
     val quietHoursEndMin by remember(context) { context.quietHoursEndMin }.collectAsState(initial = 7 * 60)
+    val smsFallbackEnabled by remember(context) { context.smsFallbackEnabled }.collectAsState(initial = false)
 
     val phonePeChimeName by remember(context) { context.appChimeName("phonepe") }.collectAsState(initial = "")
     val gpayChimeName by remember(context) { context.appChimeName("gpay") }.collectAsState(initial = "")
@@ -289,7 +295,11 @@ fun HomeUi(
         }.getOrDefault("1.1")
     }
 
-    val payments by remember(db) { db.paymentDao().getAll() }.collectAsState(initial = emptyList())
+    // SQL pagination: keep only latest 100 rows in RAM by default (huge win on low-end devices)
+    var homePageLimit by remember { mutableIntStateOf(100) }
+    val payments by remember(db, homePageLimit) { db.paymentDao().observeRecent(homePageLimit) }.collectAsState(initial = emptyList())
+    val totalPaymentCount by remember(db) { db.paymentDao().observeCount() }.collectAsState(initial = 0)
+    val hasMorePayments = totalPaymentCount > payments.size
 
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -317,6 +327,7 @@ fun HomeUi(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+    var pendingPreviewAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var chimePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var savedPreviewVolume by remember { mutableStateOf<Int?>(null) }
     var previewEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
@@ -331,15 +342,39 @@ fun HomeUi(
         }
     }
 
-    val availableVoices: List<VoiceOption> = remember(tts, ttsReady, currentLang) {
-        if (ttsReady) TtsVoiceSelector.listVoicesForLocale(tts, currentLang) else emptyList()
+    fun releasePreviewAudio() {
+        mainHandler.removeCallbacksAndMessages(null)
+        restorePreviewBoost()
+        runCatching { previewEnhancer?.release() }
+        previewEnhancer = null
+        runCatching { previewGlobalEnhancer?.release() }
+        previewGlobalEnhancer = null
+        runCatching { tts?.stop() }
+        runCatching { tts?.shutdown() }
+        tts = null
+        ttsReady = false
+        pendingPreviewAction = null
+        runCatching { chimePlayer?.release() }
+        chimePlayer = null
+        activePlayingId = null
     }
 
-    // Defer TTS and MediaPlayer creation past first frame for instant startup
-    LaunchedEffect(context) {
+    fun ensurePreviewTts() {
+        if (tts != null) return
         val engine = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
+                mainHandler.post {
+                    ttsReady = true
+                    pendingPreviewAction?.let { act ->
+                        pendingPreviewAction = null
+                        act()
+                    }
+                }
+            } else {
+                mainHandler.post {
+                    pendingPreviewAction = null
+                    activePlayingId = null
+                }
             }
         }
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -359,21 +394,29 @@ fun HomeUi(
             }
         })
         tts = engine
+    }
 
-        chimePlayer = withContext(Dispatchers.IO) {
-            val useCustom = chimeSound == "custom" && customChimePath.isNotBlank()
-            ChimeManager.createPlayer(context.applicationContext, useCustom, customChimePath)
+    val availableVoices: List<VoiceOption> = remember(tts, ttsReady, currentLang) {
+        if (ttsReady) TtsVoiceSelector.listVoicesForLocale(tts, currentLang) else emptyList()
+    }
+
+    // Only warm up UI TTS lazily when Settings is opened (avoids duplicate idle TTS RAM on launch!)
+    LaunchedEffect(activeScreen) {
+        if (activeScreen == BolPayScreen.Settings && tts == null) {
+            ensurePreviewTts()
         }
     }
 
-    // Reload the active chime smoothly when default/custom changes
+    // Reload cached preview chime only if already loaded
     LaunchedEffect(chimeSound, customChimePath) {
-        val loaded = withContext(Dispatchers.IO) {
-            val useCustom = chimeSound == "custom" && customChimePath.isNotBlank()
-            ChimeManager.createPlayer(context.applicationContext, useCustom, customChimePath)
+        if (chimePlayer != null) {
+            val loaded = withContext(Dispatchers.IO) {
+                val useCustom = chimeSound == "custom" && customChimePath.isNotBlank()
+                ChimeManager.createPlayer(context.applicationContext, useCustom, customChimePath)
+            }
+            chimePlayer?.release()
+            chimePlayer = loaded
         }
-        chimePlayer?.release()
-        chimePlayer = loaded
     }
 
     fun previewChime(useCustom: Boolean, path: String) {
@@ -416,7 +459,8 @@ fun HomeUi(
         if (uri != null) {
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    CsvExporter.writeCsv(context, uri, payments)
+                    val allRows = db.paymentDao().getAllOnce()
+                    CsvExporter.writeCsv(context, uri, allRows)
                 }
                 res.onSuccess { count ->
                     Toast.makeText(context, "Exported $count payments to CSV", Toast.LENGTH_SHORT).show()
@@ -424,6 +468,18 @@ fun HomeUi(
                     Toast.makeText(context, "Export failed: ${err.message}", Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            scope.launch { context.saveSmsFallbackEnabled(true) }
+            Toast.makeText(context, "Bank SMS fallback enabled", Toast.LENGTH_SHORT).show()
+        } else {
+            scope.launch { context.saveSmsFallbackEnabled(false) }
+            Toast.makeText(context, "SMS permission denied — fallback stays off", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -464,18 +520,10 @@ fun HomeUi(
     }
 
     DisposableEffect(Unit) {
-        onDispose {
-            mainHandler.removeCallbacksAndMessages(null)
-            restorePreviewBoost()
-            runCatching { previewEnhancer?.release() }
-            runCatching { previewGlobalEnhancer?.release() }
-            tts?.stop()
-            tts?.shutdown()
-            chimePlayer?.release()
-        }
+        onDispose { releasePreviewAudio() }
     }
 
-    // Auto-lock the Collection Vault whenever the app leaves the foreground
+    // Auto-lock the Collection Vault AND release duplicate preview TTS RAM on background
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -488,6 +536,7 @@ fun HomeUi(
                     if (isPermissionEnabled) showPermissionDialog = false
                 }
                 Lifecycle.Event.ON_PAUSE -> {
+                    releasePreviewAudio()
                     if (activeScreen == BolPayScreen.Vault) {
                         activeScreen = BolPayScreen.Home
                     }
@@ -529,7 +578,6 @@ fun HomeUi(
         utteranceId: String,
         voiceOverride: String? = null
     ) {
-        val engine = tts ?: return
         val phrase = SpeechFormatter.buildAnnouncementPhrase(
             rawAmount = rawAmount,
             appName = appName,
@@ -538,64 +586,76 @@ fun HomeUi(
             templateId = phraseTemplate
         )
         val chosenVoice = voiceOverride ?: selectedVoiceName
+        activePlayingId = utteranceId
 
-        if (loudBoost) {
-            if (savedPreviewVolume == null) {
-                savedPreviewVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            }
-            val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxV, 0) }
-            chimePlayer?.audioSessionId?.let { sessionId ->
-                runCatching {
-                    previewEnhancer?.release()
-                    previewEnhancer = LoudnessEnhancer(sessionId).apply {
-                        setTargetGain(900)
-                        enabled = true
+        val startPlayback: () -> Unit = {
+            val engine = tts
+            if (engine != null && ttsReady) {
+                if (loudBoost) {
+                    if (savedPreviewVolume == null) {
+                        savedPreviewVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    }
+                    val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxV, 0) }
+                    runCatching {
+                        if (previewGlobalEnhancer == null) previewGlobalEnhancer = LoudnessEnhancer(0)
+                        previewGlobalEnhancer?.setTargetGain(900)
+                        previewGlobalEnhancer?.enabled = true
+                    }
+                    mainHandler.postDelayed({ restorePreviewBoost() }, 8_000)
+                }
+
+                var spoke = false
+                val doSpeak = {
+                    if (!spoke) {
+                        spoke = true
+                        mainHandler.removeCallbacksAndMessages(null)
+                        TtsVoiceSelector.configure(
+                            tts = engine,
+                            langCode = currentLang,
+                            speechRate = speechRate,
+                            preferredVoiceName = chosenVoice,
+                            preferHdVoice = preferHdVoice
+                        )
+                        engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     }
                 }
-            }
-            runCatching {
-                if (previewGlobalEnhancer == null) previewGlobalEnhancer = LoudnessEnhancer(0)
-                previewGlobalEnhancer?.setTargetGain(900)
-                previewGlobalEnhancer?.enabled = true
-            }
-            mainHandler.postDelayed({ restorePreviewBoost() }, 8_000)
-        }
 
-        activePlayingId = utteranceId
-        var spoke = false
-        val doSpeak = {
-            if (!spoke && ttsReady) {
-                spoke = true
-                mainHandler.removeCallbacksAndMessages(null)
-                TtsVoiceSelector.configure(
-                    tts = engine,
-                    langCode = currentLang,
-                    speechRate = speechRate,
-                    preferredVoiceName = chosenVoice,
-                    preferHdVoice = preferHdVoice
-                )
-                engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            } else if (!ttsReady) {
+                if (playChimeFirst && chimeEnabled) {
+                    scope.launch {
+                        val loaded = chimePlayer ?: withContext(Dispatchers.IO) {
+                            val useCustom = chimeSound == "custom" && customChimePath.isNotBlank()
+                            ChimeManager.createPlayer(context.applicationContext, useCustom, customChimePath)
+                        }.also { chimePlayer = it }
+                        if (loaded != null) {
+                            try {
+                                if (loaded.isPlaying) loaded.pause()
+                                loaded.setOnCompletionListener {
+                                    mainHandler.postDelayed({ doSpeak() }, 90)
+                                }
+                                loaded.seekTo(0)
+                                loaded.start()
+                                mainHandler.postDelayed({ doSpeak() }, 1800)
+                            } catch (_: Exception) {
+                                doSpeak()
+                            }
+                        } else {
+                            doSpeak()
+                        }
+                    }
+                } else {
+                    doSpeak()
+                }
+            } else {
                 activePlayingId = null
             }
         }
 
-        val player = chimePlayer
-        if (playChimeFirst && chimeEnabled && player != null) {
-            try {
-                if (player.isPlaying) player.pause()
-                player.setOnCompletionListener {
-                    mainHandler.postDelayed({ doSpeak() }, 90)
-                }
-                player.seekTo(0)
-                player.start()
-                mainHandler.postDelayed({ doSpeak() }, 1800)
-            } catch (_: Exception) {
-                doSpeak()
-            }
+        if (ttsReady && tts != null) {
+            startPlayback()
         } else {
-            doSpeak()
+            pendingPreviewAction = startPlayback
+            ensurePreviewTts()
         }
     }
 
@@ -625,6 +685,8 @@ fun HomeUi(
                     HomeFeedContent(
                         db = db,
                         payments = payments,
+                        hasMorePayments = hasMorePayments,
+                        onLoadMore = { homePageLimit += 100 },
                         currentLang = currentLang,
                         isPermissionEnabled = isPermissionEnabled,
                         isBatteryUnrestricted = isBatteryUnrestricted,
@@ -688,7 +750,6 @@ fun HomeUi(
                         currentLang = currentLang,
                         paletteId = themePalette,
                         appearanceMode = appearanceMode,
-                        useDynamicColor = useDynamicColor,
                         compactDensity = compactDensity,
                         reduceAnimations = reduceAnimations,
                         phraseTemplate = phraseTemplate,
@@ -706,6 +767,7 @@ fun HomeUi(
                         quietHoursEnabled = quietHoursEnabled,
                         quietHoursStartMin = quietHoursStartMin,
                         quietHoursEndMin = quietHoursEndMin,
+                        smsFallbackEnabled = smsFallbackEnabled,
                         autoCleanDays = autoCleanDays,
                         debugLogEnabled = debugLogEnabled,
                         debugLogs = debugLogs,
@@ -722,7 +784,6 @@ fun HomeUi(
                         },
                         onSelectPalette = { pal -> scope.launch { context.saveThemePalette(pal) } },
                         onSelectAppearance = { mode -> scope.launch { context.saveAppearanceMode(mode) } },
-                        onToggleDynamicColor = { d -> scope.launch { context.saveUseDynamicColor(d) } },
                         onToggleCompactDensity = { c -> scope.launch { context.saveCompactDensity(c) } },
                         onToggleReduceAnimations = { r -> scope.launch { context.saveReduceAnimations(r) } },
                         onSelectLanguage = { lang -> scope.launch { context.saveLanguage(lang) } },
@@ -781,6 +842,21 @@ fun HomeUi(
                         onSelectAmount = { amt -> scope.launch { context.saveMaxAmount(amt) } },
                         onToggleQuietHours = { enabled -> scope.launch { context.saveQuietHoursEnabled(enabled) } },
                         onChangeQuietRange = { s, e -> scope.launch { context.saveQuietHours(true, s, e) } },
+                        onToggleSmsFallback = { enable ->
+                            if (!enable) {
+                                scope.launch { context.saveSmsFallbackEnabled(false) }
+                            } else {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECEIVE_SMS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    scope.launch { context.saveSmsFallbackEnabled(true) }
+                                } else {
+                                    smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                                }
+                            }
+                        },
                         onSelectAutoCleanDays = { days -> scope.launch { context.saveAutoCleanDays(days) } },
                         onToggleDebugLog = { enabled ->
                             scope.launch {
@@ -847,8 +923,9 @@ fun HomeUi(
                 }
 
                 BolPayScreen.Vault -> {
+                    val allVaultPayments by remember(db) { db.paymentDao().getAll() }.collectAsState(initial = payments)
                     CollectionVaultScreen(
-                        payments = payments,
+                        payments = allVaultPayments,
                         currentLang = currentLang,
                         onLockAndBack = { activeScreen = BolPayScreen.Home },
                         onShareSummary = { total, count, todayList ->
@@ -1148,6 +1225,8 @@ private fun VaultPinDialog(
 private fun HomeFeedContent(
     db: AppDatabase,
     payments: List<PaymentEntity>,
+    hasMorePayments: Boolean,
+    onLoadMore: () -> Unit,
     currentLang: String,
     isPermissionEnabled: Boolean,
     isBatteryUnrestricted: Boolean,
@@ -1504,6 +1583,22 @@ private fun HomeFeedContent(
                     modifier = if (reduceMotion) Modifier else Modifier.animateItem()
                 )
             }
+            if (hasMorePayments) {
+                item(key = "load-more") {
+                    TextButton(
+                        onClick = onLoadMore,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Load older payments",
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -1666,12 +1761,18 @@ private fun HomeFeedContent(
     }
 }
 
+private enum class SettingsTab(val label: String) {
+    Sound("Sound"),
+    Look("Look"),
+    Rules("Rules"),
+    Data("Data")
+}
+
 @Composable
 private fun SettingsScreenContent(
     currentLang: String,
     paletteId: String,
     appearanceMode: String,
-    useDynamicColor: Boolean,
     compactDensity: Boolean,
     reduceAnimations: Boolean,
     phraseTemplate: String,
@@ -1689,6 +1790,7 @@ private fun SettingsScreenContent(
     quietHoursEnabled: Boolean,
     quietHoursStartMin: Int,
     quietHoursEndMin: Int,
+    smsFallbackEnabled: Boolean,
     autoCleanDays: Int,
     debugLogEnabled: Boolean,
     debugLogs: List<DebugLogEntry>,
@@ -1700,7 +1802,6 @@ private fun SettingsScreenContent(
     onBack: () -> Unit,
     onSelectPalette: (String) -> Unit,
     onSelectAppearance: (String) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
     onToggleCompactDensity: (Boolean) -> Unit,
     onToggleReduceAnimations: (Boolean) -> Unit,
     onSelectLanguage: (String) -> Unit,
@@ -1722,6 +1823,7 @@ private fun SettingsScreenContent(
     onSelectAmount: (String) -> Unit,
     onToggleQuietHours: (Boolean) -> Unit,
     onChangeQuietRange: (Int, Int) -> Unit,
+    onToggleSmsFallback: (Boolean) -> Unit,
     onSelectAutoCleanDays: (Int) -> Unit,
     onToggleDebugLog: (Boolean) -> Unit,
     onCopyDebugLog: () -> Unit,
@@ -1734,184 +1836,242 @@ private fun SettingsScreenContent(
     onTestVoice: () -> Unit
 ) {
     val context = LocalContext.current
+    var activeTab by remember { mutableStateOf(SettingsTab.Sound) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp)
-    ) {
-        item(key = "settings-header") {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // --- Fixed Header ---
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .bouncyClick(pressedScale = 0.88f, onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Text(
+                text = if (currentLang == "kn") "ಸೆಟ್ಟಿಂಗ್‌ಗಳು" else "Settings",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+
+            Surface(
+                modifier = Modifier.bouncyClick(pressedScale = 0.92f, onClick = onTestVoice),
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isPlayingTest) {
+                        SoundWaveBars(color = MaterialTheme.colorScheme.onPrimary, barHeight = 14.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (currentLang == "kn") "ಪರೀಕ್ಷೆ" else "Preview",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+        }
+
+        // --- Clean 4-Tab Segmented Bar (Sound | Look | Rules | Data) ---
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .popCardShadow(cornerRadius = 16.dp, offset = 3.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = bolPayCardBorder()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .bouncyClick(pressedScale = 0.88f, onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Text(
-                    text = if (currentLang == "kn") "ಧ್ವನಿ ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳು" else "Voice & Settings",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Surface(
-                    modifier = Modifier.bouncyClick(pressedScale = 0.92f, onClick = onTestVoice),
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                SettingsTab.entries.forEach { tab ->
+                    val selected = tab == activeTab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .bouncyClick(pressedScale = 0.94f) { activeTab = tab }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (isPlayingTest) {
-                            SoundWaveBars(color = MaterialTheme.colorScheme.onPrimary, barHeight = 14.dp)
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (currentLang == "kn") "ಪರೀಕ್ಷೆ" else "Preview",
-                            fontSize = 12.sp,
+                            text = tab.label,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
             }
         }
 
-        item(key = "theme-card") {
-            ThemeSettingsCard(
-                paletteId = paletteId,
-                appearanceMode = appearanceMode,
-                useDynamicColor = useDynamicColor,
-                compactDensity = compactDensity,
-                reduceAnimations = reduceAnimations,
-                onSelectPalette = onSelectPalette,
-                onSelectAppearance = onSelectAppearance,
-                onToggleDynamicColor = onToggleDynamicColor,
-                onToggleCompactDensity = onToggleCompactDensity,
-                onToggleReduceAnimations = onToggleReduceAnimations,
-                modifier = Modifier.staggeredFadeIn(20)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+        Spacer(modifier = Modifier.height(14.dp))
 
-        item(key = "voice-card") {
-            VoiceSettingsCard(
-                currentLang = currentLang,
-                phraseTemplate = phraseTemplate,
-                speechRate = speechRate,
-                preferHdVoice = preferHdVoice,
-                selectedVoiceName = selectedVoiceName,
-                availableVoices = availableVoices,
-                chimeEnabled = chimeEnabled,
-                chimeSound = chimeSound,
-                customChimeName = customChimeName,
-                perAppChimeNames = perAppChimeNames,
-                onSelectLanguage = onSelectLanguage,
-                onSelectTemplate = onSelectTemplate,
-                onSelectSpeed = onSelectSpeed,
-                onToggleHdVoice = onToggleHdVoice,
-                onSelectVoice = onSelectVoice,
-                onPreviewVoice = onPreviewVoice,
-                onToggleChime = onToggleChime,
-                onSelectDefaultChime = onSelectDefaultChime,
-                onUseCustomChime = onUseCustomChime,
-                onPickCustomChime = onPickCustomChime,
-                onRemoveCustomChime = onRemoveCustomChime,
-                onPickAppChime = onPickAppChime,
-                onPreviewAppChime = onPreviewAppChime,
-                onRemoveAppChime = onRemoveAppChime,
-                onOpenTtsSettings = onOpenTtsSettings,
-                modifier = Modifier.staggeredFadeIn(70)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+        // --- Focused Tab Body (zero endless scrolling wall!) ---
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = {
+                if (reduceAnimations) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                }
+            },
+            label = "settingsTab",
+            modifier = Modifier.weight(1f)
+        ) { tab ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
+                when (tab) {
+                    SettingsTab.Sound -> {
+                        item(key = "volume-card") {
+                            VolumeSlider(
+                                context = context,
+                                currentLang = currentLang,
+                                loudBoost = loudBoost,
+                                onToggleLoudBoost = onToggleLoudBoost
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        item(key = "voice-card") {
+                            VoiceSettingsCard(
+                                currentLang = currentLang,
+                                phraseTemplate = phraseTemplate,
+                                speechRate = speechRate,
+                                preferHdVoice = preferHdVoice,
+                                selectedVoiceName = selectedVoiceName,
+                                availableVoices = availableVoices,
+                                chimeEnabled = chimeEnabled,
+                                chimeSound = chimeSound,
+                                customChimeName = customChimeName,
+                                perAppChimeNames = perAppChimeNames,
+                                onSelectLanguage = onSelectLanguage,
+                                onSelectTemplate = onSelectTemplate,
+                                onSelectSpeed = onSelectSpeed,
+                                onToggleHdVoice = onToggleHdVoice,
+                                onSelectVoice = onSelectVoice,
+                                onPreviewVoice = onPreviewVoice,
+                                onToggleChime = onToggleChime,
+                                onSelectDefaultChime = onSelectDefaultChime,
+                                onUseCustomChime = onUseCustomChime,
+                                onPickCustomChime = onPickCustomChime,
+                                onRemoveCustomChime = onRemoveCustomChime,
+                                onPickAppChime = onPickAppChime,
+                                onPreviewAppChime = onPreviewAppChime,
+                                onRemoveAppChime = onRemoveAppChime,
+                                onOpenTtsSettings = onOpenTtsSettings
+                            )
+                        }
+                    }
 
-        item(key = "limit-card") {
-            AmountLimitCard(
-                thresholdEnabled = thresholdEnabled,
-                maxAmount = maxAmount,
-                currentLang = currentLang,
-                onToggle = onToggleThreshold,
-                onSelectAmount = onSelectAmount,
-                modifier = Modifier.staggeredFadeIn(120)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+                    SettingsTab.Look -> {
+                        item(key = "theme-card") {
+                            ThemeSettingsCard(
+                                paletteId = paletteId,
+                                appearanceMode = appearanceMode,
+                                compactDensity = compactDensity,
+                                reduceAnimations = reduceAnimations,
+                                onSelectPalette = onSelectPalette,
+                                onSelectAppearance = onSelectAppearance,
+                                onToggleCompactDensity = onToggleCompactDensity,
+                                onToggleReduceAnimations = onToggleReduceAnimations
+                            )
+                        }
+                    }
 
-        item(key = "volume-card") {
-            VolumeSlider(
-                context = context,
-                currentLang = currentLang,
-                loudBoost = loudBoost,
-                onToggleLoudBoost = onToggleLoudBoost,
-                modifier = Modifier.staggeredFadeIn(170)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+                    SettingsTab.Rules -> {
+                        item(key = "limit-card") {
+                            AmountLimitCard(
+                                thresholdEnabled = thresholdEnabled,
+                                maxAmount = maxAmount,
+                                currentLang = currentLang,
+                                onToggle = onToggleThreshold,
+                                onSelectAmount = onSelectAmount
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        item(key = "quiet-hours-card") {
+                            QuietHoursCard(
+                                enabled = quietHoursEnabled,
+                                startMin = quietHoursStartMin,
+                                endMin = quietHoursEndMin,
+                                onToggle = onToggleQuietHours,
+                                onChangeRange = onChangeQuietRange
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        item(key = "keep-alive-card") {
+                            KeepAliveCard(
+                                smsFallbackEnabled = smsFallbackEnabled,
+                                onToggleSmsFallback = onToggleSmsFallback
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        item(key = "battery-card") {
+                            BatteryStatusRow(
+                                isUnrestricted = isBatteryUnrestricted,
+                                currentLang = currentLang,
+                                onOpenBattery = onOpenBattery
+                            )
+                        }
+                    }
 
-        item(key = "quiet-hours-card") {
-            QuietHoursCard(
-                enabled = quietHoursEnabled,
-                startMin = quietHoursStartMin,
-                endMin = quietHoursEndMin,
-                onToggle = onToggleQuietHours,
-                onChangeRange = onChangeQuietRange,
-                modifier = Modifier.staggeredFadeIn(200)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        item(key = "data-updates-card") {
-            DataAndUpdatesCard(
-                currentVersion = currentVersion,
-                autoCleanDays = autoCleanDays,
-                debugLogEnabled = debugLogEnabled,
-                debugLogs = debugLogs,
-                isCheckingUpdate = isCheckingUpdate,
-                updateStatusText = updateStatusText,
-                onSelectAutoCleanDays = onSelectAutoCleanDays,
-                onToggleDebugLog = onToggleDebugLog,
-                onCopyDebugLog = onCopyDebugLog,
-                onClearDebugLog = onClearDebugLog,
-                onExportBackup = onExportBackup,
-                onImportBackup = onImportBackup,
-                onCheckUpdates = onCheckUpdates,
-                modifier = Modifier.staggeredFadeIn(220)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        item(key = "battery-card") {
-            Box(modifier = Modifier.staggeredFadeIn(240)) {
-                BatteryStatusRow(
-                    isUnrestricted = isBatteryUnrestricted,
-                    currentLang = currentLang,
-                    onOpenBattery = onOpenBattery
-                )
+                    SettingsTab.Data -> {
+                        item(key = "data-updates-card") {
+                            DataAndUpdatesCard(
+                                currentVersion = currentVersion,
+                                autoCleanDays = autoCleanDays,
+                                debugLogEnabled = debugLogEnabled,
+                                debugLogs = debugLogs,
+                                isCheckingUpdate = isCheckingUpdate,
+                                updateStatusText = updateStatusText,
+                                onSelectAutoCleanDays = onSelectAutoCleanDays,
+                                onToggleDebugLog = onToggleDebugLog,
+                                onCopyDebugLog = onCopyDebugLog,
+                                onClearDebugLog = onClearDebugLog,
+                                onExportBackup = onExportBackup,
+                                onImportBackup = onImportBackup,
+                                onCheckUpdates = onCheckUpdates
+                            )
+                        }
+                    }
+                }
             }
         }
     }
