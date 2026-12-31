@@ -31,6 +31,7 @@ object AppPrefsKeys {
     val VAULT_PIN_HASH_KEY = stringPreferencesKey("vault_pin_hash")
     val THEME_PALETTE_KEY = stringPreferencesKey("theme_palette") // ocean | violet | mono | mint
     val APPEARANCE_MODE_KEY = stringPreferencesKey("appearance_mode") // system | light | dark
+    val REDUCE_ANIMATIONS_KEY = booleanPreferencesKey("reduce_animations") // true = minimal motion for low-end devices
 }
 
 // ---------- Write helpers ----------
@@ -93,6 +94,9 @@ suspend fun Context.saveThemePalette(palette: String) =
 suspend fun Context.saveAppearanceMode(mode: String) =
     dataStore.edit { it[AppPrefsKeys.APPEARANCE_MODE_KEY] = mode }
 
+suspend fun Context.saveReduceAnimations(reduce: Boolean) =
+    dataStore.edit { it[AppPrefsKeys.REDUCE_ANIMATIONS_KEY] = reduce }
+
 // ---------- Read helpers ----------
 
 val Context.language: Flow<String>
@@ -144,3 +148,6 @@ val Context.themePalette: Flow<String>
 
 val Context.appearanceMode: Flow<String>
     get() = dataStore.data.map { it[AppPrefsKeys.APPEARANCE_MODE_KEY] ?: "system" }.distinctUntilChanged()
+
+val Context.reduceAnimations: Flow<Boolean>
+    get() = dataStore.data.map { it[AppPrefsKeys.REDUCE_ANIMATIONS_KEY] ?: true }.distinctUntilChanged()

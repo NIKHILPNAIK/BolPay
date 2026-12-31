@@ -1,6 +1,10 @@
 package com.bolpay.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +89,18 @@ fun StatusCard(
         else -> if (currentLang == "kn") "ಸಕ್ರಿಯ" else "Listening live"
     }
 
+    val reduceMotion = LocalReduceMotion.current
+    val muteBg by animateColorAsState(
+        targetValue = if (isPaused) BrandBrass else MaterialTheme.colorScheme.surface,
+        animationSpec = if (reduceMotion) tween(0) else tween(220),
+        label = "muteBg"
+    )
+    val muteContent by animateColorAsState(
+        targetValue = if (isPaused) Color.White else MaterialTheme.colorScheme.onSurface,
+        animationSpec = if (reduceMotion) tween(0) else tween(220),
+        label = "muteFg"
+    )
+
     val latestTime = remember(latestPayment?.timestamp) {
         latestPayment?.let { formatLatestTime(it.timestamp) }.orEmpty()
     }
@@ -91,7 +108,8 @@ fun StatusCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .staggeredFadeIn(delayMillis = 30),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // --- 1. Latest Payment Editorial Tile (Privacy-first: NO daily total here!) ---
@@ -159,8 +177,12 @@ fun StatusCard(
                 AnimatedContent(
                     targetState = latestPayment,
                     transitionSpec = {
-                        (slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(240))) togetherWith
-                            (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(180)))
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            (slideInVertically(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) { it / 2 } + fadeIn(tween(240))) togetherWith
+                                (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(180)))
+                        }
                     },
                     label = "latestPayment"
                 ) { payment ->
@@ -342,7 +364,7 @@ fun StatusCard(
                         .height(54.dp)
                         .bouncyClick(onClick = onTogglePause),
                     shape = RoundedCornerShape(18.dp),
-                    color = if (isPaused) BrandBrass else MaterialTheme.colorScheme.surface,
+                    color = muteBg,
                     border = if (isPaused) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
@@ -353,7 +375,7 @@ fun StatusCard(
                             imageVector = if (isPaused) Icons.AutoMirrored.Rounded.VolumeUp
                             else Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = null,
-                            tint = if (isPaused) Color.White else MaterialTheme.colorScheme.onSurface,
+                            tint = muteContent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -365,7 +387,7 @@ fun StatusCard(
                             },
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isPaused) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = muteContent,
                             maxLines = 1
                         )
                     }

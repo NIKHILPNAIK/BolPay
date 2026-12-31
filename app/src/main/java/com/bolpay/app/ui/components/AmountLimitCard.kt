@@ -1,6 +1,8 @@
 package com.bolpay.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +49,7 @@ fun AmountLimitCard(
     onSelectAmount: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val amounts = listOf(
         "500" to "₹500",
         "1000" to "₹1K",
@@ -116,8 +119,8 @@ fun AmountLimitCard(
 
             AnimatedVisibility(
                 visible = thresholdEnabled,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = if (reduceMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                exit = if (reduceMotion) ExitTransition.None else shrinkVertically() + fadeOut()
             ) {
                 Column {
                     Spacer(modifier = Modifier.height(14.dp))

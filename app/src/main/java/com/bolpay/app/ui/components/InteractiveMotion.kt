@@ -1,5 +1,6 @@
 package com.bolpay.app.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -24,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,32 +46,30 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
- * Tactile spring bounce + subtle haptic click modifier for playful, responsive controls.
+ * Global flag read by every animated composable in BolPay.
+ * When true ("Reduce Animations"), motion simplifies to crisp instant transitions
+ * to save battery and keep low-end devices super snappy.
+ */
+val LocalReduceMotion = compositionLocalOf { true }
+
+/**
+ * Tactile spring bounce + subtle haptic click modifier.
+ * Automatically disables the bounce animation when [LocalReduceMotion] is enabled.
  */
 fun Modifier.bouncyClick(
-    pressedScale: Float = 0.94f,
+    pressedScale: Float = 0.93f,
     haptic: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
+    val reduceMotion = LocalReduceMotion.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
     val hapticFeedback = LocalHapticFeedback.current
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "bounceScale"
-    )
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .clickable(
+
+    if (reduceMotion) {
+        this.clickable(
             interactionSource = interactionSource,
             indication = null,
             onClick = {
@@ -76,11 +77,62 @@ fun Modifier.bouncyClick(
                 onClick()
             }
         )
+    } else {
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed) pressedScale else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "bounceScale"
+        )
+        this
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (haptic) hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
+    }
 }
 
 /**
- * Isolated pulsing live dot — keeps animation redraws scoped strictly to this 8dp Box
- * so the rest of the Hero Card never recomposes on animation frames.
+ * Smooth staggered entrance (gentle slide-up + fade-in) for cards and list rows.
+ * Skips animation entirely when [LocalReduceMotion] is enabled.
+ */
+fun Modifier.staggeredFadeIn(
+    delayMillis: Int = 0
+): Modifier = composed {
+    val reduceMotion = LocalReduceMotion.current
+    if (reduceMotion) return@composed this
+
+    val alpha = remember { Animatable(0f) }
+    val offsetY = remember { Animatable(24f) }
+
+    LaunchedEffect(Unit) {
+        if (delayMillis > 0) delay(delayMillis.toLong())
+        alpha.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        if (delayMillis > 0) delay(delayMillis.toLong())
+        offsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+    }
+
+    this.graphicsLayer {
+        this.alpha = alpha.value
+        translationY = offsetY.value
+    }
+}
+
+/**
+ * Isolated pulsing live dot — switches to a calm static dot when [LocalReduceMotion] is enabled.
  */
 @Composable
 fun LivePulseDot(
@@ -88,7 +140,8 @@ fun LivePulseDot(
     pulse: Boolean,
     modifier: Modifier = Modifier
 ) {
-    if (!pulse) {
+    val reduceMotion = LocalReduceMotion.current
+    if (!pulse || reduceMotion) {
         Box(
             modifier = modifier
                 .size(8.dp)
@@ -110,7 +163,7 @@ fun LivePulseDot(
     )
     val ringScale by transition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.9f,
+        targetValue = 1.95f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
@@ -151,6 +204,7 @@ fun LivePulseDot(
 
 /**
  * Dancing 4-bar equalizer waveform shown while chime/TTS audio is playing.
+ * Shows static crisp equalizer bars when [LocalReduceMotion] is enabled.
  */
 @Composable
 fun SoundWaveBars(
@@ -158,6 +212,26 @@ fun SoundWaveBars(
     barHeight: Dp = 16.dp,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    if (reduceMotion) {
+        Row(
+            modifier = modifier.height(barHeight),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(0.45f, 0.9f, 0.6f, 0.8f).forEach { frac ->
+                Box(
+                    modifier = Modifier
+                        .width(2.5.dp)
+                        .height(barHeight * frac)
+                        .clip(RoundedCornerShape(50))
+                        .background(color)
+                )
+            }
+        }
+        return
+    }
+
     val transition = rememberInfiniteTransition(label = "wave")
     val h1 by transition.animateFloat(
         initialValue = 0.25f, targetValue = 1f,
@@ -198,7 +272,7 @@ fun SoundWaveBars(
 }
 
 /**
- * Crisp inline BolPay brand mark matching the custom launcher icon (speech bubble + sound waves).
+ * Crisp inline BolPay brand mark dynamically tinted with the active color palette.
  */
 @Composable
 fun BolPayMark(
@@ -218,14 +292,12 @@ fun BolPayMark(
             val w = this.size.width
             val h = this.size.height
 
-            // Mini rounded speech bubble on left
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(w * 0.05f, h * 0.16f),
                 size = Size(w * 0.56f, h * 0.56f),
                 cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
             )
-            // Tail
             val tail = Path().apply {
                 moveTo(w * 0.18f, h * 0.68f)
                 lineTo(w * 0.15f, h * 0.88f)
@@ -234,7 +306,6 @@ fun BolPayMark(
             }
             drawPath(tail, Color.White)
 
-            // Sound wave arcs on right
             val stroke = Stroke(width = w * 0.10f, cap = StrokeCap.Round)
             drawArc(
                 color = Color.White,

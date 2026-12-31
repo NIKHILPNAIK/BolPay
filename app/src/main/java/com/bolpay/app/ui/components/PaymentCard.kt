@@ -1,5 +1,7 @@
 package com.bolpay.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,10 +62,17 @@ fun PaymentCard(
     onListenAgain: (PaymentEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val dateLabel = remember(payment.timestamp) { formatCompactTime(payment.timestamp) }
     val (appColor, appGlyph) = remember(payment.appName) { appBadgeStyle(payment.appName) }
     val displayTitle = payment.senderName?.takeIf { it.isNotBlank() } ?: payment.appName
     val initials = remember(displayTitle) { computeInitials(displayTitle) }
+    val replayBg by animateColorAsState(
+        targetValue = if (isPlaying) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.primaryContainer,
+        animationSpec = if (reduceMotion) tween(0) else tween(220),
+        label = "replayBg"
+    )
 
     Surface(
         modifier = modifier
@@ -158,15 +168,12 @@ fun PaymentCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (isPlaying) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.primaryContainer
-                    )
+                    .background(replayBg)
                     .bouncyClick(pressedScale = 0.85f) { onListenAgain(payment) },
                 contentAlignment = Alignment.Center
             ) {
                 if (isPlaying) {
-                    SoundWaveBars(color = Color.White, barHeight = 14.dp)
+                    SoundWaveBars(color = MaterialTheme.colorScheme.onPrimary, barHeight = 14.dp)
                 } else {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,

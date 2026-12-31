@@ -1,5 +1,8 @@
 package com.bolpay.app.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -166,13 +173,13 @@ fun CollectionVaultScreen(
                             fontSize = 11.sp,
                             letterSpacing = 1.4.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.8f)
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
                         )
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.18f))
+                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f))
                                 .bouncyClick(pressedScale = 0.88f) {
                                     onShareSummary(todayTotal, todayPayments.size, todayPayments)
                                 },
@@ -181,7 +188,7 @@ fun CollectionVaultScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = "Share summary",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -194,7 +201,7 @@ fun CollectionVaultScreen(
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontFeatureSettings = "tnum"
                         ),
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -206,7 +213,7 @@ fun CollectionVaultScreen(
                             if (todayPayments.size == 1) "1 payment today" else "${todayPayments.size} payments today"
                         },
                         fontSize = 13.sp,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                     )
                 }
             }
@@ -263,7 +270,15 @@ fun CollectionVaultScreen(
                     } else {
                         byApp.forEachIndexed { idx, (app, sum, count) ->
                             val (color, _) = appBadgeStyle(app)
-                            val frac = if (todayTotal > 0.0) (sum / todayTotal).toFloat().coerceIn(0f, 1f) else 0f
+                            val targetFrac = if (todayTotal > 0.0) (sum / todayTotal).toFloat().coerceIn(0f, 1f) else 0f
+                            val reduceMotion = LocalReduceMotion.current
+                            var started by remember { mutableStateOf(reduceMotion) }
+                            LaunchedEffect(Unit) { started = true }
+                            val animatedFrac by animateFloatAsState(
+                                targetValue = if (started) targetFrac else 0f,
+                                animationSpec = if (reduceMotion) tween(0) else tween(550, delayMillis = idx * 80, easing = FastOutSlowInEasing),
+                                label = "barFrac"
+                            )
                             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -291,7 +306,7 @@ fun CollectionVaultScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(frac)
+                                            .fillMaxWidth(animatedFrac)
                                             .height(6.dp)
                                             .clip(RoundedCornerShape(50))
                                             .background(color)

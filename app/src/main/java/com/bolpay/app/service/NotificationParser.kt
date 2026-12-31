@@ -5,20 +5,14 @@ import java.util.Locale
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 
-/**
- * Result of parsing a notification.
- */
 data class ParsedPayment(
-    val amount: String,          // e.g. "₹500"
-    val senderName: String?,     // best-effort sender
-    val appName: String,         // e.g. "PhonePe"
-    val rawMessage: String,      // full notification text
-    val isCredit: Boolean        // true = incoming money
+    val amount: String,
+    val senderName: String?,
+    val appName: String,
+    val rawMessage: String,
+    val isCredit: Boolean
 )
 
-/**
- * Result of attempting to parse a notification, with diagnostic reason when ignored.
- */
 sealed class ParseResult {
     data class Success(val payment: ParsedPayment) : ParseResult()
     data class Ignored(val reason: String) : ParseResult()
@@ -26,11 +20,11 @@ sealed class ParseResult {
 
 /**
  * Parses UPI payment notifications from PhonePe, Google Pay, Paytm, BHIM, Amazon Pay, and bank apps.
- * Handles PhonePe MessagingStyle ("sent ₹1 to you."), GPay ("paid you ₹50"), bank credits, etc.
+ * Handles Unicode spaces (NBSP), bank SMS safety footers ("do not share OTP"), MessagingStyle
+ * ("sent ₹1 to you."), credit abbreviations ("CR"), and sender-aware cross-app deduplication.
  */
 object NotificationParser {
 
-    /** Packages we watch */
     val supportedPackages = setOf(
         "com.phonepe.app",
         "com.phonepe.app.business",
@@ -59,34 +53,39 @@ object NotificationParser {
         "com.android.mms"
     )
 
-    /** Strong literal phrases indicating incoming money */
     private val creditPhrases = listOf(
         "sent you",
         "paid you",
         "paid to you",
         "paid to your",
+        "paid by",
         "received",
         "credited",
         "money received",
         "payment received",
+        "received a payment",
         "deposited",
         "received from",
         "got paid",
+        "you got",
         "transferred to you",
         "has sent you",
-        "just sent you"
+        "just sent you",
+        "in your account",
+        "into your account",
+        "added to your bank",
+        "cr to your",
+        "amt cr"
     )
 
-    /**
-     * Regexes for incoming credit patterns where the amount sits between verb and "to you",
-     * e.g. PhonePe MessagingStyle: "sent ₹1 to you." or "paid ₹500 to you."
-     */
     private val creditRegexes = listOf(
-        Pattern.compile("\\b(?:sent|paid|transferred)\\b.+?\\bto\\s+(?:you|your\\s+(?:account|a/c|bank|wallet))\\b", Pattern.CASE_INSENSITIVE)
+        Pattern.compile("\\b(?:sent|paid|transferred)\\b.+?\\bto\\s+(?:you|your\\s+(?:account|a/c|bank|wallet))\\b", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("\\bcr\\.?\\s+(?:by|to|with|rs|inr|₹)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("(?:₹|rs\\.?|inr)[\\s\\u00A0\\u2007\\u202F]*[0-9,.]+\\s+cr\\b", Pattern.CASE_INSENSITIVE)
     )
 
-    /** Strictly reject failure, outgoing debit, OTP, and request alerts even if credit words appear */
-    private val strictRejectPhrases = listOf(
+    /** Unambiguous transaction failures/debits — always reject */
+    private val alwaysRejectPhrases = listOf(
         "debited",
         "you sent",
         "you paid",
@@ -95,7 +94,11 @@ object NotificationParser {
         "failed",
         "unsuccessful",
         "collect request",
-        "request from",
+        "request from"
+    )
+
+    /** Security/auth phrases — only reject when there is NO incoming credit signal */
+    private val nonPaymentSecurityPhrases = listOf(
         "otp",
         "one time password",
         "login",
@@ -104,28 +107,24 @@ object NotificationParser {
     )
 
     private val strictRejectRegexes = listOf(
-        Pattern.compile("\\brequested\\s+(?:₹|rs\\.?|inr|rupees?)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("\\bpaid\\s+(?:₹|rs\\.?|inr)\\s*[0-9,.]+\\s+to\\s+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("\\bsent\\s+(?:₹|rs\\.?|inr)\\s*[0-9,.]+\\s+to\\s+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE)
+        Pattern.compile("\\brequested[\\s\\u00A0\\u2007\\u202F]+(?:₹|rs\\.?|inr|rupees?)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("\\bpaid[\\s\\u00A0\\u2007\\u202F]+(?:₹|rs\\.?|inr)[\\s\\u00A0\\u2007\\u202F]*[0-9,.]+[\\s\\u00A0]+to[\\s\\u00A0]+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("\\bsent[\\s\\u00A0\\u2007\\u202F]+(?:₹|rs\\.?|inr)[\\s\\u00A0\\u2007\\u202F]*[0-9,.]+[\\s\\u00A0]+to[\\s\\u00A0]+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE)
     )
 
-    /** Promotional noise phrases — only reject if there's no strong credit signal */
     private val promoKeywords = listOf(
         "offer", "cashback", "promo", "reward", "coupon", "discount", "win up to", "flat ₹", "upto ₹", "up to ₹"
     )
 
     /**
-     * Matches ₹, Rs., Rs, INR, rupees followed by an amount.
-     * Note: the comma-grouped branch REQUIRES at least one comma so "₹1000" isn't truncated to "100".
+     * Handles regular spaces AND Unicode NBSP/narrow spaces (\u00A0, \u2007, \u202F)
+     * that UPI/bank apps commonly insert after "₹" or "Rs.".
      */
     private val amountPattern = Pattern.compile(
-        "(?:₹|Rs\\.?|INR|rupees?)\\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)",
+        "(?:₹|Rs\\.?|INR|rupees?)[\\s\\u00A0\\u2007\\u202F]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)",
         Pattern.CASE_INSENSITIVE
     )
 
-    /**
-     * Parses a payment and returns either Success or Ignored with the exact reason.
-     */
     fun parseWithReason(
         packageName: String,
         texts: List<String>,
@@ -133,14 +132,17 @@ object NotificationParser {
         explicitSender: String? = null,
         eventId: String? = null
     ): ParseResult {
-        val combinedText = texts.joinToString(" ").trim()
+        val combinedText = texts.joinToString(" ")
+            .replace('\u00A0', ' ')
+            .replace('\u2007', ' ')
+            .replace('\u202F', ' ')
+            .trim()
         if (combinedText.isEmpty()) return ParseResult.Ignored("empty text")
 
         val normalized = combinedText.lowercase(Locale.ROOT)
         val hasCreditSignal = creditPhrases.any { normalized.contains(it) } ||
             creditRegexes.any { it.matcher(combinedText).find() }
 
-        // SMS apps can have lots of spam; require an explicit credit phrase AND a bank/UPI keyword.
         if (packageName in smsPackages) {
             val isBankSms = normalized.contains("upi") ||
                 normalized.contains("a/c") ||
@@ -152,17 +154,22 @@ object NotificationParser {
             }
         }
 
-        // 1. Reject strict debits/failures/requests/OTPs
-        val matchedStrict = strictRejectPhrases.firstOrNull { normalized.contains(it) }
-        if (matchedStrict != null) {
-            return ParseResult.Ignored("matched reject phrase: '$matchedStrict'")
+        // 1. Always reject unambiguous debits/failures/requests
+        val matchedAlwaysReject = alwaysRejectPhrases.firstOrNull { normalized.contains(it) }
+        if (matchedAlwaysReject != null) {
+            return ParseResult.Ignored("matched reject phrase: '$matchedAlwaysReject'")
         }
         if (strictRejectRegexes.any { it.matcher(combinedText).find() }) {
             return ParseResult.Ignored("matched outgoing payment/request regex")
         }
 
-        // 2. Require a clear incoming credit signal (and filter promo-only noise)
+        // 2. Reject OTP/login/security alerts ONLY when there is no credit signal
+        // (so real bank credit SMS saying "Credited Rs 500. Do not share OTP." still passes!)
         if (!hasCreditSignal) {
+            val matchedSecurity = nonPaymentSecurityPhrases.firstOrNull { normalized.contains(it) }
+            if (matchedSecurity != null) {
+                return ParseResult.Ignored("matched security phrase without credit signal: '$matchedSecurity'")
+            }
             val matchedPromo = promoKeywords.firstOrNull { normalized.contains(it) }
             if (matchedPromo != null) {
                 return ParseResult.Ignored("matched promo phrase without credit signal: '$matchedPromo'")
@@ -177,12 +184,17 @@ object NotificationParser {
         }
         val amountRaw = matcher.group(1)?.replace(",", "") ?: return ParseResult.Ignored("empty amount capture")
 
-        // 4. Deduplicate (exact eventId + cross-app same-amount suppression)
+        // 4. Resolve sender BEFORE dedup so cross-app dedup can compare sender names
+        val senderName = explicitSender?.trim()?.takeIf { it.isNotEmpty() }?.take(32)
+            ?: extractSenderName(combinedText)
+
+        // 5. Deduplicate (exact eventId + sender-aware cross-app echo suppression)
         val dedupeKey = "$packageName|$normalized|$amountRaw"
         val dupReason = duplicateFilter.checkDuplicateReason(
             packageName = packageName,
             key = dedupeKey,
             rawAmount = amountRaw,
+            senderName = senderName,
             eventId = eventId,
             isSms = packageName in smsPackages
         )
@@ -190,18 +202,11 @@ object NotificationParser {
             return ParseResult.Ignored(dupReason)
         }
 
-        // 5. Map package to friendly app name
-        val appName = friendlyAppName(packageName)
-
-        // 6. Clean sender name (prefer explicit MessagingStyle sender)
-        val senderName = explicitSender?.trim()?.takeIf { it.isNotEmpty() }?.take(32)
-            ?: extractSenderName(combinedText)
-
         return ParseResult.Success(
             ParsedPayment(
                 amount = "₹$amountRaw",
                 senderName = senderName,
-                appName = appName,
+                appName = friendlyAppName(packageName),
                 rawMessage = combinedText,
                 isCredit = true
             )
@@ -230,11 +235,8 @@ object NotificationParser {
 
     private fun extractSenderName(text: String): String? {
         val patterns = listOf(
-            // "Ramesh Kumar sent you ₹100" / "Ramesh sent ₹100 to you"
             Pattern.compile("^([A-Za-z][A-Za-z .'-]{1,30}?)\\s+(?:has\\s+|just\\s+)?(?:sent|paid)\\b", Pattern.CASE_INSENSITIVE),
-            // "Received ₹100 from Ramesh Kumar"
             Pattern.compile("from\\s+([A-Za-z][A-Za-z0-9 .'-]{1,30}?)(?:\\s+(?:₹|Rs\\.?|INR|on|via|to|at|ref|upi)|\\s*[.,]|\\s*$)", Pattern.CASE_INSENSITIVE),
-            // "Paid by Ramesh Kumar"
             Pattern.compile("by\\s+([A-Za-z][A-Za-z0-9 .'-]{1,30}?)(?:\\s+(?:₹|Rs\\.?|INR|on|via|to|at|ref|upi)|\\s*[.,]|\\s*$)", Pattern.CASE_INSENSITIVE)
         )
         for (pattern in patterns) {

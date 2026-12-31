@@ -1,17 +1,22 @@
 package com.bolpay.app.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.bolpay.app.ui.components.LocalReduceMotion
 
 enum class BolPayPalette(val id: String, val label: String, val swatch: Color) {
     OCEAN("ocean", "Ocean", OceanPrimaryLight),
@@ -207,6 +212,7 @@ private fun buildDarkScheme(palette: BolPayPalette): ColorScheme = when (palette
 fun BolPayTheme(
     paletteId: String = "ocean",
     appearanceMode: String = "system",
+    reduceAnimations: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -216,7 +222,34 @@ fun BolPayTheme(
         else -> systemDark
     }
     val palette = BolPayPalette.fromId(paletteId)
-    val colorScheme = if (darkTheme) buildDarkScheme(palette) else buildLightScheme(palette)
+    val targetScheme = if (darkTheme) buildDarkScheme(palette) else buildLightScheme(palette)
+
+    // Smooth cross-fade color transitions when switching palettes or Light/Dark mode
+    val colorScheme = if (reduceAnimations) {
+        targetScheme
+    } else {
+        val anim = tween<Color>(durationMillis = 260)
+        val primary by animateColorAsState(targetScheme.primary, anim, label = "cPrimary")
+        val secondary by animateColorAsState(targetScheme.secondary, anim, label = "cSecondary")
+        val primaryContainer by animateColorAsState(targetScheme.primaryContainer, anim, label = "cPriCont")
+        val secondaryContainer by animateColorAsState(targetScheme.secondaryContainer, anim, label = "cSecCont")
+        val background by animateColorAsState(targetScheme.background, anim, label = "cBg")
+        val surface by animateColorAsState(targetScheme.surface, anim, label = "cSurf")
+        val surfaceVariant by animateColorAsState(targetScheme.surfaceVariant, anim, label = "cSurfVar")
+        val outline by animateColorAsState(targetScheme.outline, anim, label = "cOut")
+        targetScheme.copy(
+            primary = primary,
+            secondary = secondary,
+            primaryContainer = primaryContainer,
+            secondaryContainer = secondaryContainer,
+            background = background,
+            surface = surface,
+            surfaceVariant = surfaceVariant,
+            outline = outline,
+            outlineVariant = outline
+        )
+    }
+
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -232,9 +265,11 @@ fun BolPayTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = BolPayTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalReduceMotion provides reduceAnimations) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = BolPayTypography,
+            content = content
+        )
+    }
 }

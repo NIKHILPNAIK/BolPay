@@ -1,6 +1,7 @@
 package com.bolpay.app.service
 
 import android.app.Notification
+import android.app.Person
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -227,100 +228,146 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         if (packageName !in NotificationParser.supportedPackages) return
 
         val notification = sbn.notification ?: return
-        val extracted = extractNotification(packageName, notification)
-        Log.i(TAG, "Notif [$packageName] sender=${extracted.sender} eventId=${extracted.eventId} texts=${extracted.texts}")
+        val extractedList = extractNotifications(packageName, notification)
 
-        if (extracted.texts.isEmpty()) {
-            Log.w(TAG, "Ignored $packageName: notification text was empty")
+        if (extractedList.isEmpty()) {
+            val keys = notification.extras?.keySet()?.joinToString(",") ?: "none"
+            Log.w(TAG, "Ignored $packageName: empty text (flags=${notification.flags}, keys=[$keys])")
             return
         }
 
-        val result = NotificationParser.parseWithReason(
-            packageName = packageName,
-            texts = extracted.texts,
-            duplicateFilter = duplicateFilter,
-            explicitSender = extracted.sender,
-            eventId = extracted.eventId
-        )
-        val parsed = when (result) {
-            is ParseResult.Success -> result.payment
-            is ParseResult.Ignored -> {
-                Log.i(TAG, "Ignored $packageName: ${result.reason}")
-                return
+        for (extracted in extractedList) {
+            Log.i(TAG, "Notif [$packageName] sender=${extracted.sender} eventId=${extracted.eventId} texts=${extracted.texts}")
+
+            val result = NotificationParser.parseWithReason(
+                packageName = packageName,
+                texts = extracted.texts,
+                duplicateFilter = duplicateFilter,
+                explicitSender = extracted.sender,
+                eventId = extracted.eventId
+            )
+            val parsed = when (result) {
+                is ParseResult.Success -> result.payment
+                is ParseResult.Ignored -> {
+                    Log.i(TAG, "Ignored $packageName: ${result.reason}")
+                    continue
+                }
             }
-        }
 
-        Log.i(TAG, "Parsed payment: ${parsed.amount} on ${parsed.appName} (sender=${parsed.senderName})")
+            Log.i(TAG, "Parsed payment: ${parsed.amount} on ${parsed.appName} (sender=${parsed.senderName})")
 
-        // Always persist detected payments to Room history so the user never misses a record
-        saveToDb(parsed)
+            // Always persist detected payments to Room history so the user never misses a record
+            saveToDb(parsed)
 
-        if (announcementsPaused) {
-            Log.i(TAG, "Saved silently (announcements paused): ${parsed.amount}")
-            return
-        }
-
-        // Amount ceiling gate (controls voice/chime announcement only)
-        if (thresholdEnabled) {
-            val amountValue = parsed.amount
-                .replace("₹", "")
-                .replace(",", "")
-                .trim()
-                .toDoubleOrNull() ?: 0.0
-            val limit = maxAnnounceAmount.toDoubleOrNull() ?: 2000.0
-            if (amountValue > limit) {
-                Log.i(TAG, "Saved silently (above limit): ${parsed.amount} > ₹$maxAnnounceAmount")
-                return
+            if (announcementsPaused) {
+                Log.i(TAG, "Saved silently (announcements paused): ${parsed.amount}")
+                continue
             }
-        }
 
-        announce(parsed)
+            // Amount ceiling gate (controls voice/chime announcement only)
+            if (thresholdEnabled) {
+                val amountValue = parsed.amount
+                    .replace("₹", "")
+                    .replace(",", "")
+                    .trim()
+                    .toDoubleOrNull() ?: 0.0
+                val limit = maxAnnounceAmount.toDoubleOrNull() ?: 2000.0
+                if (amountValue > limit) {
+                    Log.i(TAG, "Saved silently (above limit): ${parsed.amount} > ₹$maxAnnounceAmount")
+                    continue
+                }
+            }
+
+            announce(parsed)
+        }
     }
 
-    private fun extractNotification(packageName: String, notification: Notification): ExtractedNotification {
+    /**
+     * Extracts ALL unseen messages from MessagingStyle bundles (oldest -> newest) so rapid
+     * batched payments are never dropped, with fallbacks for Person senders, publicVersion,
+     * conversationTitle, summaryText, and infoText.
+     */
+    private fun extractNotifications(packageName: String, notification: Notification): List<ExtractedNotification> {
         val extras: Bundle? = notification.extras
 
-        // Prefer the LATEST message inside MessagingStyle (e.g. PhonePe stacks multiple messages).
         if (extras != null) {
             @Suppress("DEPRECATION")
             val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
             if (!messages.isNullOrEmpty()) {
                 val bundles = messages.filterIsInstance<Bundle>()
-                val latest = bundles.maxByOrNull { it.getLong("time", 0L) } ?: bundles.lastOrNull()
-                if (latest != null) {
-                    val msgText = latest.getCharSequence("text")?.toString()?.trim().orEmpty()
-                    val msgSender = latest.getCharSequence("sender")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                    val msgTime = latest.getLong("time", 0L)
-                    if (msgText.isNotEmpty()) {
-                        val eventId = if (msgTime > 0L) "$packageName|$msgSender|$msgTime" else null
-                        return ExtractedNotification(
-                            texts = listOf(msgText),
-                            sender = msgSender,
-                            eventId = eventId
-                        )
+                    .sortedBy { it.getLong("time", 0L) }
+                val fallbackSender = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
+                    ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.substringBefore(":")?.trim()
+                val titleContext = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+
+                val extracted = bundles.mapNotNull { bundle ->
+                    val msgText = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
+                    if (msgText.isEmpty()) return@mapNotNull null
+
+                    val personSender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        @Suppress("DEPRECATION")
+                        (bundle.getParcelable("sender_person") as? Person)?.name?.toString()?.trim()
+                    } else null
+                    val msgSender = bundle.getCharSequence("sender")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: personSender?.takeIf { it.isNotEmpty() }
+                        ?: fallbackSender?.takeIf { it.isNotEmpty() }
+
+                    val msgTime = bundle.getLong("time", 0L)
+                    // Include message text hash so two distinct payments within the same second never collide
+                    val eventId = if (msgTime > 0L) "$packageName|$msgSender|$msgTime|${msgText.hashCode()}" else null
+
+                    // Only append title if msgText alone looks very short (e.g. just "₹500")
+                    val texts = if (msgText.length < 10 && !titleContext.isNullOrEmpty()) {
+                        listOf(titleContext, msgText)
+                    } else {
+                        listOf(msgText)
                     }
+
+                    ExtractedNotification(texts = texts, sender = msgSender, eventId = eventId)
+                }
+                if (extracted.isNotEmpty()) {
+                    // Only process recent messages (last 2 min) so rapid batched payments are all
+                    // caught without replaying old thread history after a service restart.
+                    val now = System.currentTimeMillis()
+                    val recent = bundles.zip(extracted).mapNotNull { (bundle, item) ->
+                        val msgTime = bundle.getLong("time", 0L)
+                        if (msgTime == 0L || now - msgTime <= 120_000L) item else null
+                    }
+                    return if (recent.isNotEmpty()) recent else listOf(extracted.last())
                 }
             }
         }
 
-        val parts = mutableListOf<String>()
-        if (extras != null) {
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.let { parts.add(it) }
-            extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.let { parts.add(it) }
-            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.let { parts.add(it) }
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.let { parts.add(it) }
-            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.let { parts.add(it) }
-            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
-                line?.toString()?.let { parts.add(it) }
+        fun collectFromExtras(bundle: Bundle?): List<String> {
+            if (bundle == null) return emptyList()
+            val list = mutableListOf<String>()
+            bundle.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.let { list.add(it) }
+            bundle.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.let { list.add(it) }
+            bundle.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
+                line?.toString()?.let { list.add(it) }
             }
+            return list
         }
+
+        val parts = mutableListOf<String>()
+        parts.addAll(collectFromExtras(extras))
         notification.tickerText?.toString()?.let { parts.add(it) }
 
-        return ExtractedNotification(
-            texts = parts.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-            sender = null,
-            eventId = null
-        )
+        // Fallback to publicVersion if the primary notification extras had no readable text
+        if (parts.all { it.isBlank() }) {
+            parts.addAll(collectFromExtras(notification.publicVersion?.extras))
+        }
+
+        val clean = parts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean.isEmpty()) return emptyList()
+
+        return listOf(ExtractedNotification(texts = clean, sender = null, eventId = null))
     }
 
     private fun announce(parsed: ParsedPayment) {

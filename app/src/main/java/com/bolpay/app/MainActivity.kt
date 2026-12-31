@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.fragment.app.FragmentActivity
 import com.bolpay.app.data.prefs.appearanceMode
+import com.bolpay.app.data.prefs.reduceAnimations
 import com.bolpay.app.data.prefs.themePalette
 import com.bolpay.app.ui.screens.HomeUi
 import com.bolpay.app.ui.theme.BolPayTheme
@@ -22,12 +23,14 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val palette by remember { applicationContext.themePalette }.collectAsState(initial = "indigo")
+            val palette by remember { applicationContext.themePalette }.collectAsState(initial = "ocean")
             val mode by remember { applicationContext.appearanceMode }.collectAsState(initial = "system")
+            val reduceAnim by remember { applicationContext.reduceAnimations }.collectAsState(initial = true)
 
             BolPayTheme(
                 paletteId = palette,
-                appearanceMode = mode
+                appearanceMode = mode,
+                reduceAnimations = reduceAnim
             ) {
                 HomeUi(
                     onOpenSettings = {

@@ -9,9 +9,12 @@
 Instant spoken alerts for incoming payments from PhonePe, Google Pay, Paytm, BHIM, Amazon Pay, and bank apps — 100% local, zero cloud servers, zero bank logins.
 
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024)-0066FF?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
+[![Release](https://img.shields.io/badge/Download-Latest%20APK-0EA5E9?style=for-the-badge&logo=github&logoColor=white)](https://github.com/NIKHILPNAIK/BolPay/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16A34A?style=for-the-badge)](LICENSE)
+
+[**Download APK**](https://github.com/NIKHILPNAIK/BolPay/releases/latest) · [Screenshots](#screenshots) · [Features](#why-bolpay) · [Setup](#first-time-setup-on-device)
 
 </div>
 
@@ -40,7 +43,7 @@ Most physical soundboxes charge monthly rentals, and many announcer apps leak no
 - **HD Neural Voice Picker + Temporary Loud Boost (`+9 dB`)** — automatically selects Google's clearest installed neural voice (with offline fallback), lets you preview and pick individual voices, adjust speed (`Slow / Normal / Fast`), and temporarily boost media volume to max + `LoudnessEnhancer` gain during alerts before restoring your previous volume.
 - **Custom Opening Chime (max 2s)** — keep the built-in default chime or upload your own short audio clip (strictly validated ≤ 2 seconds via `MediaMetadataRetriever`).
 - **Home Screen Widget** — compact privacy-first widget displaying live listening status, the latest payment (never daily totals), and a 1-tap **Mute / Resume** button.
-- **4 Live Themes + Auto / Light / Dark** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Mint** palettes with crisp modern geometric typography, smooth screen transitions, spring-bounce micro-interactions, haptics, and live equalizer waveform bars.
+- **4 Live Themes + Reduce Animations** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Mint** palettes in **Auto / Light / Dark** mode with crisp geometric typography. **Reduce Animations** is enabled by default for instant, battery-friendly performance on low-end phones — turn it off in **Voice & Settings** for full spring bounces, cross-fades, and live equalizer bars.
 - **History Search & Filters** — instant search across sender name, amount, app, or raw alert text, paired with `All`, `Today`, `Yesterday`, `7 Days`, and per-app filter chips.
 
 ---
@@ -92,9 +95,15 @@ app/src/main/java/com/bolpay/app/
 
 ---
 
-## Getting Started
+## Download & Install
 
-### Build from source
+### Option 1: Direct APK (Recommended)
+
+1. Go to [**Releases**](https://github.com/NIKHILPNAIK/BolPay/releases/latest) and download **`BolPay-v1.0.apk`**.
+2. Open the downloaded file on your Android phone (allow *Install unknown apps* if prompted).
+3. Follow the [First-time setup](#first-time-setup-on-device) below.
+
+### Option 2: Build from source
 
 1. Clone the repository:
    ```bash

@@ -1,6 +1,8 @@
 package com.bolpay.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -87,6 +89,7 @@ fun VoiceSettingsCard(
     onOpenTtsSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     var showVoicePicker by remember { mutableStateOf(false) }
 
     val speedOptions = remember {
@@ -222,8 +225,8 @@ fun VoiceSettingsCard(
             )
             AnimatedVisibility(
                 visible = chimeEnabled,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = if (reduceMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                exit = if (reduceMotion) ExitTransition.None else shrinkVertically() + fadeOut()
             ) {
                 val usingCustom = chimeSound == "custom" && customChimeName.isNotBlank()
                 Column(
@@ -450,8 +453,8 @@ fun VoiceSettingsCard(
 
                 AnimatedVisibility(
                     visible = showVoicePicker,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
+                    enter = if (reduceMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                    exit = if (reduceMotion) ExitTransition.None else shrinkVertically() + fadeOut()
                 ) {
                     Column(
                         modifier = Modifier.padding(top = 8.dp),

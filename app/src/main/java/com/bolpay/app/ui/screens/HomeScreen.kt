@@ -17,6 +17,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -114,6 +116,7 @@ import com.bolpay.app.data.prefs.loudBoost
 import com.bolpay.app.data.prefs.maxAmount
 import com.bolpay.app.data.prefs.phraseTemplate
 import com.bolpay.app.data.prefs.preferHdVoice
+import com.bolpay.app.data.prefs.reduceAnimations
 import com.bolpay.app.data.prefs.saveAppearanceMode
 import com.bolpay.app.data.prefs.saveChimeEnabled
 import com.bolpay.app.data.prefs.saveChimeSound
@@ -125,6 +128,7 @@ import com.bolpay.app.data.prefs.saveMaxAmount
 import com.bolpay.app.data.prefs.savePaused
 import com.bolpay.app.data.prefs.savePhraseTemplate
 import com.bolpay.app.data.prefs.savePreferHdVoice
+import com.bolpay.app.data.prefs.saveReduceAnimations
 import com.bolpay.app.data.prefs.saveSpeechRate
 import com.bolpay.app.data.prefs.saveThemePalette
 import com.bolpay.app.data.prefs.saveThresholdEnabled
@@ -139,6 +143,7 @@ import com.bolpay.app.ui.components.AmountLimitCard
 import com.bolpay.app.ui.components.BolPayMark
 import com.bolpay.app.ui.components.CollectionVaultScreen
 import com.bolpay.app.ui.components.LanguageToggle
+import com.bolpay.app.ui.components.LocalReduceMotion
 import com.bolpay.app.ui.components.PaymentCard
 import com.bolpay.app.ui.components.PermissionDialog
 import com.bolpay.app.ui.components.SoundWaveBars
@@ -148,6 +153,7 @@ import com.bolpay.app.ui.components.VoiceSettingsCard
 import com.bolpay.app.ui.components.VolumeSlider
 import com.bolpay.app.ui.components.appBadgeStyle
 import com.bolpay.app.ui.components.bouncyClick
+import com.bolpay.app.ui.components.staggeredFadeIn
 import com.bolpay.app.ui.theme.AlertRed
 import com.bolpay.app.ui.theme.SuccessGreen
 import com.bolpay.app.ui.theme.SuccessGreenBg
@@ -206,6 +212,7 @@ fun HomeUi(
     val vaultPinHash by remember(context) { context.vaultPinHash }.collectAsState(initial = "")
     val themePalette by remember(context) { context.themePalette }.collectAsState(initial = "ocean")
     val appearanceMode by remember(context) { context.appearanceMode }.collectAsState(initial = "system")
+    val reduceAnimations by remember(context) { context.reduceAnimations }.collectAsState(initial = true)
 
     val payments by remember(db) { db.paymentDao().getAll() }.collectAsState(initial = emptyList())
 
@@ -462,11 +469,13 @@ fun HomeUi(
         AnimatedContent(
             targetState = activeScreen,
             transitionSpec = {
-                if (targetState != BolPayScreen.Home) {
-                    (slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                if (reduceAnimations) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else if (targetState != BolPayScreen.Home) {
+                    (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(240))) togetherWith
                         (slideOutHorizontally(tween(200)) { -it / 6 } + fadeOut(tween(180)))
                 } else {
-                    (slideInHorizontally(tween(240)) { -it / 4 } + fadeIn(tween(220))) togetherWith
+                    (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(240))) togetherWith
                         (slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(180)))
                 }
             },
@@ -526,6 +535,7 @@ fun HomeUi(
                         currentLang = currentLang,
                         paletteId = themePalette,
                         appearanceMode = appearanceMode,
+                        reduceAnimations = reduceAnimations,
                         phraseTemplate = phraseTemplate,
                         speechRate = speechRate,
                         preferHdVoice = preferHdVoice,
@@ -547,6 +557,7 @@ fun HomeUi(
                         },
                         onSelectPalette = { pal -> scope.launch { context.saveThemePalette(pal) } },
                         onSelectAppearance = { mode -> scope.launch { context.saveAppearanceMode(mode) } },
+                        onToggleReduceAnimations = { r -> scope.launch { context.saveReduceAnimations(r) } },
                         onSelectLanguage = { lang -> scope.launch { context.saveLanguage(lang) } },
                         onSelectTemplate = { tpl -> scope.launch { context.savePhraseTemplate(tpl) } },
                         onSelectSpeed = { rate -> scope.launch { context.saveSpeechRate(rate) } },
@@ -769,6 +780,7 @@ private fun HomeFeedContent(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedDateFilter by remember { mutableStateOf("All") }
     var selectedAppFilter by remember { mutableStateOf("All") }
@@ -826,6 +838,7 @@ private fun HomeFeedContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .staggeredFadeIn(0)
                     .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -1007,7 +1020,7 @@ private fun HomeFeedContent(
                                 text = label,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
                             )
                         }
@@ -1026,7 +1039,7 @@ private fun HomeFeedContent(
                                 text = app,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
                             )
                         }
@@ -1051,7 +1064,8 @@ private fun HomeFeedContent(
                     payment = payment,
                     isPlaying = activePlayingId == playId,
                     onClick = { selectedPayment = it },
-                    onListenAgain = { p -> onReplayPayment(p, playId) }
+                    onListenAgain = { p -> onReplayPayment(p, playId) },
+                    modifier = if (reduceMotion) Modifier else Modifier.animateItem()
                 )
             }
         }
@@ -1221,6 +1235,7 @@ private fun SettingsScreenContent(
     currentLang: String,
     paletteId: String,
     appearanceMode: String,
+    reduceAnimations: Boolean,
     phraseTemplate: String,
     speechRate: Float,
     preferHdVoice: Boolean,
@@ -1237,6 +1252,7 @@ private fun SettingsScreenContent(
     onBack: () -> Unit,
     onSelectPalette: (String) -> Unit,
     onSelectAppearance: (String) -> Unit,
+    onToggleReduceAnimations: (Boolean) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSelectTemplate: (String) -> Unit,
     onSelectSpeed: (Float) -> Unit,
@@ -1327,8 +1343,11 @@ private fun SettingsScreenContent(
             ThemeSettingsCard(
                 paletteId = paletteId,
                 appearanceMode = appearanceMode,
+                reduceAnimations = reduceAnimations,
                 onSelectPalette = onSelectPalette,
-                onSelectAppearance = onSelectAppearance
+                onSelectAppearance = onSelectAppearance,
+                onToggleReduceAnimations = onToggleReduceAnimations,
+                modifier = Modifier.staggeredFadeIn(20)
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -1355,7 +1374,8 @@ private fun SettingsScreenContent(
                 onUseCustomChime = onUseCustomChime,
                 onPickCustomChime = onPickCustomChime,
                 onRemoveCustomChime = onRemoveCustomChime,
-                onOpenTtsSettings = onOpenTtsSettings
+                onOpenTtsSettings = onOpenTtsSettings,
+                modifier = Modifier.staggeredFadeIn(70)
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -1366,7 +1386,8 @@ private fun SettingsScreenContent(
                 maxAmount = maxAmount,
                 currentLang = currentLang,
                 onToggle = onToggleThreshold,
-                onSelectAmount = onSelectAmount
+                onSelectAmount = onSelectAmount,
+                modifier = Modifier.staggeredFadeIn(120)
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -1376,17 +1397,20 @@ private fun SettingsScreenContent(
                 context = context,
                 currentLang = currentLang,
                 loudBoost = loudBoost,
-                onToggleLoudBoost = onToggleLoudBoost
+                onToggleLoudBoost = onToggleLoudBoost,
+                modifier = Modifier.staggeredFadeIn(170)
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
 
         item(key = "battery-card") {
-            BatteryStatusRow(
-                isUnrestricted = isBatteryUnrestricted,
-                currentLang = currentLang,
-                onOpenBattery = onOpenBattery
-            )
+            Box(modifier = Modifier.staggeredFadeIn(210)) {
+                BatteryStatusRow(
+                    isUnrestricted = isBatteryUnrestricted,
+                    currentLang = currentLang,
+                    onOpenBattery = onOpenBattery
+                )
+            }
         }
     }
 }
