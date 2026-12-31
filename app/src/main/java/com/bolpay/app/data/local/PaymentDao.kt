@@ -12,8 +12,17 @@ interface PaymentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(payment: PaymentEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(payments: List<PaymentEntity>)
+
     @Query("SELECT * FROM payments ORDER BY timestamp DESC")
     fun getAll(): Flow<List<PaymentEntity>>
+
+    @Query("SELECT * FROM payments ORDER BY timestamp DESC")
+    suspend fun getAllOnce(): List<PaymentEntity>
+
+    @Query("SELECT * FROM payments ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<PaymentEntity>
 
     @Query("SELECT * FROM payments ORDER BY timestamp DESC LIMIT 1")
     suspend fun getLatest(): PaymentEntity?

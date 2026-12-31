@@ -22,10 +22,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,11 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bolpay.app.data.local.PaymentEntity
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -55,16 +60,19 @@ fun CollectionVaultScreen(
     payments: List<PaymentEntity>,
     currentLang: String,
     onLockAndBack: () -> Unit,
-    onShareSummary: (todayTotal: Double, todayCount: Int, todayPayments: List<PaymentEntity>) -> Unit
+    onShareSummary: (todayTotal: Double, todayCount: Int, todayPayments: List<PaymentEntity>) -> Unit,
+    onExportCsv: () -> Unit
 ) {
-    val (todayPayments, todayTotal, weekTotal, allTimeTotal, byApp) = remember(payments) {
+    val stats = remember(payments) {
         val startOfDay = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        val startOfWeek = startOfDay - (6L * 24L * 60L * 60L * 1000L)
+        val dayMs = 86_400_000L
+        val startOfWeek = startOfDay - (6L * dayMs)
+        val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
 
         fun amt(p: PaymentEntity): Double =
             p.amount.replace("₹", "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
@@ -76,14 +84,29 @@ fun CollectionVaultScreen(
             .map { (app, list) -> Triple(app, list.sumOf(::amt), list.size) }
             .sortedByDescending { it.second }
 
+        val dailyTotals = (6 downTo 0).map { offset ->
+            val dStart = startOfDay - (offset * dayMs)
+            val dEnd = dStart + dayMs
+            val sum = payments.filter { it.timestamp in dStart until dEnd }.sumOf(::amt)
+            val label = if (offset == 0) "Today" else dayFmt.format(Date(dStart)).take(3)
+            DailyBar(label = label, amount = sum, isToday = offset == 0)
+        }
+
         VaultStats(
             todayPayments = today,
             todayTotal = today.sumOf(::amt),
             weekTotal = week.sumOf(::amt),
             allTimeTotal = payments.sumOf(::amt),
-            byApp = breakdown
+            byApp = breakdown,
+            dailyBars = dailyTotals
         )
     }
+    val todayPayments = stats.todayPayments
+    val todayTotal = stats.todayTotal
+    val weekTotal = stats.weekTotal
+    val allTimeTotal = stats.allTimeTotal
+    val byApp = stats.byApp
+    val dailyBars = stats.dailyBars
 
     val fmt = remember {
         NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply {
@@ -239,7 +262,125 @@ fun CollectionVaultScreen(
                     value = "₹${fmt.format(allTimeTotal)}"
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // --- 7-Day Collection Bar Chart ---
+        item(key = "vault-chart") {
+            val maxBar = remember(dailyBars) { dailyBars.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0 }
+            val reduceMotion = LocalReduceMotion.current
+            var started by remember { mutableStateOf(reduceMotion) }
+            LaunchedEffect(Unit) { started = true }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (currentLang == "kn") "7 ದಿನಗಳ ಗ್ರಾಫ್" else "Last 7 Days",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Peak ₹${fmt.format(dailyBars.maxOfOrNull { it.amount } ?: 0.0)}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(126.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        dailyBars.forEachIndexed { idx, bar ->
+                            val rawFrac = if (bar.amount > 0.0) (bar.amount / maxBar).toFloat().coerceIn(0.08f, 1f) else 0.04f
+                            val animFrac by animateFloatAsState(
+                                targetValue = if (started) rawFrac else 0.04f,
+                                animationSpec = if (reduceMotion) tween(0) else tween(500, delayMillis = idx * 45, easing = FastOutSlowInEasing),
+                                label = "dayBar$idx"
+                            )
+                            val barColor = when {
+                                bar.isToday -> MaterialTheme.colorScheme.primary
+                                bar.amount > 0.0 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                if (bar.amount > 0.0) {
+                                    Text(
+                                        text = compactAmount(bar.amount),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (bar.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Clip
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((82f * animFrac).dp)
+                                        .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                        .background(barColor)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = bar.label,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (bar.isToday) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (bar.isToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // --- Export CSV Action ---
+        item(key = "vault-export") {
+            OutlinedButton(
+                onClick = onExportCsv,
+                enabled = payments.isNotEmpty(),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FileDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (currentLang == "kn") "CSV ಎಕ್ಸ್‌ಪೋರ್ಟ್ ಮಾಡಿ" else "Export All Payments (CSV)",
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
         // --- Per-App Breakdown ---
@@ -354,10 +495,23 @@ private fun SummaryTile(
     }
 }
 
+private fun compactAmount(value: Double): String = when {
+    value >= 100_000 -> String.format(Locale.ROOT, "%.1fL", value / 100_000.0)
+    value >= 1_000 -> String.format(Locale.ROOT, "%.1fk", value / 1_000.0)
+    else -> value.toInt().toString()
+}
+
+private data class DailyBar(
+    val label: String,
+    val amount: Double,
+    val isToday: Boolean
+)
+
 private data class VaultStats(
     val todayPayments: List<PaymentEntity>,
     val todayTotal: Double,
     val weekTotal: Double,
     val allTimeTotal: Double,
-    val byApp: List<Triple<String, Double, Int>>
+    val byApp: List<Triple<String, Double, Int>>,
+    val dailyBars: List<DailyBar>
 )

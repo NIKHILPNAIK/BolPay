@@ -1,7 +1,12 @@
 <resources>
     <!-- App name -->
     <string name="app_name">BolPay</string>
+    <string name="widget_standard_label">BolPay (4×1 Latest)</string>
+    <string name="widget_pill_label">BolPay Pill (2×1)</string>
+    <string name="widget_large_label">BolPay Recent 3 (4×2)</string>
     <string name="widget_description">Shows latest payment and quick Mute/Resume toggle</string>
+    <string name="widget_pill_description">Ultra-compact status and Mute/Resume pill</string>
+    <string name="widget_large_description">Shows the last 3 payments (daily total stays locked)</string>
 
     <!-- Home screen labels -->
     <string name="language_label">Language / ಭಾಷೆ:</string>

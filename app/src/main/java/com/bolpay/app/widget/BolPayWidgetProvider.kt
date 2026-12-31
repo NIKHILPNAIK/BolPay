@@ -13,6 +13,7 @@ import com.bolpay.app.data.local.AppDatabase
 import com.bolpay.app.data.prefs.AppPrefsKeys
 import com.bolpay.app.data.prefs.dataStore
 import com.bolpay.app.data.prefs.savePaused
+import com.bolpay.app.service.BolPayTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -52,11 +53,8 @@ class BolPayWidgetProvider : AppWidgetProvider() {
                     val prefs = context.dataStore.data.first()
                     val currentlyPaused = prefs[AppPrefsKeys.PAUSED_KEY] ?: false
                     context.savePaused(!currentlyPaused)
-                    val manager = AppWidgetManager.getInstance(context)
-                    val ids = manager.getAppWidgetIds(
-                        ComponentName(context, BolPayWidgetProvider::class.java)
-                    )
-                    updateWidgetsInternal(context, manager, ids)
+                    refreshAllSync(context)
+                    BolPayTileService.requestRefresh(context)
                 } finally {
                     pending.finish()
                 }
@@ -67,18 +65,25 @@ class BolPayWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_TOGGLE_MUTE = "com.bolpay.app.widget.ACTION_TOGGLE_MUTE"
 
-        /** Triggers an immediate refresh of all placed BolPay home screen widgets. */
+        /** Triggers an immediate refresh of ALL BolPay home screen widgets (4×1, 2×1 pill, 4×2 recent 3). */
         fun refreshAll(context: Context) {
             val appCtx = context.applicationContext
             CoroutineScope(Dispatchers.IO).launch {
-                val manager = AppWidgetManager.getInstance(appCtx)
-                val ids = manager.getAppWidgetIds(
-                    ComponentName(appCtx, BolPayWidgetProvider::class.java)
-                )
-                if (ids.isNotEmpty()) {
-                    updateWidgetsInternal(appCtx, manager, ids)
-                }
+                refreshAllSync(appCtx)
             }
+        }
+
+        suspend fun refreshAllSync(context: Context) {
+            val appCtx = context.applicationContext
+            val manager = AppWidgetManager.getInstance(appCtx)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(appCtx, BolPayWidgetProvider::class.java)
+            )
+            if (ids.isNotEmpty()) {
+                updateWidgetsInternal(appCtx, manager, ids)
+            }
+            BolPayPillWidgetProvider.updateAll(appCtx)
+            BolPayLargeWidgetProvider.updateAll(appCtx)
         }
 
         private suspend fun updateWidgetsInternal(

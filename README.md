@@ -37,12 +37,15 @@ Instant spoken alerts for incoming payments from PhonePe, Google Pay, Paytm, BHI
 Most physical soundboxes charge monthly rentals, and many announcer apps leak notifications to remote servers or expose daily shop totals on screen. **BolPay** turns any Android phone into a fast, private, customizable payment soundbox:
 
 - **100% Local & Private** — reads incoming payment alerts on-device using `NotificationListenerService`. No backend, no account, no bank credentials.
-- **Biometric / PIN Collection Vault** — the home screen shows *only* the latest payment (`₹1 · from sender`), keeping **Today's Collection**, **Last 7 Days**, **All-Time totals**, **Per-App breakdown**, and **Share Summary** locked behind fingerprint, face unlock, device PIN, or a salted 4-digit fallback PIN. Auto-locks whenever you leave the vault or background the app.
+- **Biometric / PIN Collection Vault** — the home screen shows *only* the latest payment (`₹500 · from sender`), keeping **Today's Collection**, **Last 7 Days bar chart**, **All-Time totals**, **Per-App breakdown**, **Share Summary**, and **CSV Export** locked behind fingerprint, face unlock, device PIN, or a salted 4-digit fallback PIN. Auto-locks whenever you leave the vault or background the app.
 - **Smart Cross-App Deduplication** — prevents double/triple announcements when PhonePe, Google Pay, Paytm, and Bank SMS all fire for the same payment within 15 seconds (25 seconds for SMS), while still catching distinct rapid payments on the same app.
 - **6 Indian Languages & 4 Announcement Styles** — speaks naturally in **English**, **ಕನ್ನಡ**, **हिन्दी**, **தமிழ்**, **తెలుగు**, and **മലയാളം** with phonetic app names (`Phone Pay`, `Pay T M`, `Bheem`, etc.) and proper singular/plural rupee & paisa wording. Choose from **Short**, **Classic**, **Personal**, or **Business** templates with a live preview quote.
 - **HD Neural Voice Picker + Temporary Loud Boost (`+9 dB`)** — automatically selects Google's clearest installed neural voice (with offline fallback), lets you preview and pick individual voices, adjust speed (`Slow / Normal / Fast`), and temporarily boost media volume to max + `LoudnessEnhancer` gain during alerts before restoring your previous volume.
 - **Custom Opening Chime (max 2s)** — keep the built-in default chime or upload your own short audio clip (strictly validated ≤ 2 seconds via `MediaMetadataRetriever`).
-- **Home Screen Widget** — compact privacy-first widget displaying live listening status, the latest payment (never daily totals), and a 1-tap **Mute / Resume** button.
+- **3 Home Screen Widgets + Quick Settings Tile** — choose from the **2×1 Pill**, **4×1 Latest**, or **4×2 Recent 3** privacy-first widgets (never exposing daily totals), plus a swipe-down **BolPay Quick Settings Tile** to Mute/Resume from any screen.
+- **Quiet Hours Schedule** — auto-mute spoken alerts overnight (e.g., `10:30 PM → 7:00 AM`) while still logging every incoming payment silently.
+- **Encrypted Local Backup & Restore (AES-256-GCM)** — export and restore your full payment history and preferences as a passphrase-locked `.bolpay` file when switching phones.
+- **Manual In-App Update Checker** — checks GitHub Releases **only** when you explicitly tap *Check for Updates* in Settings (zero background network traffic).
 - **4 Live Themes + Reduce Animations** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Mint** palettes in **Auto / Light / Dark** mode with crisp geometric typography. **Reduce Animations** is enabled by default for instant, battery-friendly performance on low-end phones — turn it off in **Voice & Settings** for full spring bounces, cross-fades, and live equalizer bars.
 - **History Search & Filters** — instant search across sender name, amount, app, or raw alert text, paired with `All`, `Today`, `Yesterday`, `7 Days`, and per-app filter chips.
 
@@ -99,7 +102,7 @@ app/src/main/java/com/bolpay/app/
 
 ### Option 1: Direct APK (Recommended)
 
-1. Go to [**Releases**](https://github.com/NIKHILPNAIK/BolPay/releases/latest) and download **`BolPay-v1.0.apk`**.
+1. Go to [**Releases**](https://github.com/NIKHILPNAIK/BolPay/releases/latest) and download the latest **`BolPay-v*.apk`**.
 2. Open the downloaded file on your Android phone (allow *Install unknown apps* if prompted).
 3. Follow the [First-time setup](#first-time-setup-on-device) below.
 
@@ -130,9 +133,18 @@ app/src/main/java/com/bolpay/app/
 
 ## Privacy
 
-- BolPay requests **no internet permission of its own**, stores all payment logs strictly in local Room storage (`bolpay_db`), and never transmits transaction history to any external server.
-- Notification Access is used solely to detect incoming credit alerts from supported payment/bank packages.
-- Collection totals are hidden from the front screen and widget and protected behind your device's biometric lock (or local salted SHA-256 PIN).
+- BolPay makes **zero background network requests** and never transmits transaction history to any server. The `INTERNET` permission is used strictly when you manually tap **Check for Updates** (and by Android's optional online HD neural TTS voice).
+- All payment logs stay strictly on your device in local Room storage (`bolpay_db`).
+- Optional **Backup & Restore** files (`.bolpay`) are encrypted locally with **AES-256-GCM + PBKDF2** using your own passphrase.
+- Collection totals are hidden from the front screen and all 3 widgets and protected behind your device's biometric lock (or local salted SHA-256 PIN).
+
+## Automated Releases (GitHub Actions)
+
+Pushing any version tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish `BolPay-v1.1.0.apk` automatically to GitHub Releases. To sign with your own release keystore, add these repository secrets under **Settings → Secrets and variables → Actions**:
+- `KEYSTORE_BASE64` — base64-encoded `.jks` keystore file
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
 
 ---
 

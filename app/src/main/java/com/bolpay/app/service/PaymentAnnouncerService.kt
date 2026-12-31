@@ -27,6 +27,7 @@ import com.bolpay.app.data.prefs.AppPrefsKeys
 import com.bolpay.app.data.prefs.dataStore
 import com.bolpay.app.utils.ChimeManager
 import com.bolpay.app.utils.DuplicateFilter
+import com.bolpay.app.utils.QuietHours
 import com.bolpay.app.utils.SpeechFormatter
 import com.bolpay.app.utils.TtsVoiceSelector
 import com.bolpay.app.widget.BolPayWidgetProvider
@@ -70,6 +71,9 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
     @Volatile private var phraseTemplate = "amount_app"
     @Volatile private var loudBoost = false
     @Volatile private var announcementsPaused = false
+    @Volatile private var quietHoursEnabled = false
+    @Volatile private var quietHoursStartMin = 22 * 60 + 30
+    @Volatile private var quietHoursEndMin = 7 * 60
     @Volatile private var voiceNameForLang = ""
     @Volatile private var preferHdVoice = true
 
@@ -156,6 +160,9 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                 phraseTemplate = data[AppPrefsKeys.PHRASE_TEMPLATE_KEY] ?: "amount_app"
                 loudBoost = data[AppPrefsKeys.LOUD_BOOST_KEY] ?: false
                 announcementsPaused = data[AppPrefsKeys.PAUSED_KEY] ?: false
+                quietHoursEnabled = data[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] ?: false
+                quietHoursStartMin = data[AppPrefsKeys.QUIET_HOURS_START_MIN_KEY] ?: (22 * 60 + 30)
+                quietHoursEndMin = data[AppPrefsKeys.QUIET_HOURS_END_MIN_KEY] ?: (7 * 60)
                 voiceNameForLang = newVoice
                 preferHdVoice = newPreferHd
 
@@ -172,6 +179,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                     mainHandler.post { applyTtsConfig() }
                 }
                 BolPayWidgetProvider.refreshAll(applicationContext)
+                BolPayTileService.requestRefresh(applicationContext)
             }
         }
     }
@@ -261,6 +269,15 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
             if (announcementsPaused) {
                 Log.i(TAG, "Saved silently (announcements paused): ${parsed.amount}")
+                continue
+            }
+
+            if (QuietHours.isActiveNow(quietHoursEnabled, quietHoursStartMin, quietHoursEndMin)) {
+                Log.i(
+                    TAG,
+                    "Saved silently (quiet hours ${QuietHours.formatMinutes(quietHoursStartMin)}-" +
+                        "${QuietHours.formatMinutes(quietHoursEndMin)}): ${parsed.amount}"
+                )
                 continue
             }
 
@@ -537,6 +554,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                 )
                 Log.i(TAG, "Saved payment to DB: ${parsed.amount} on ${parsed.appName} (sender=${parsed.senderName})")
                 BolPayWidgetProvider.refreshAll(applicationContext)
+                BolPayTileService.requestRefresh(applicationContext)
             } catch (e: Exception) {
                 Log.e(TAG, "DB insert error", e)
             }

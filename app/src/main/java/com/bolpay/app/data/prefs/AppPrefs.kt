@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,9 @@ object AppPrefsKeys {
     val THEME_PALETTE_KEY = stringPreferencesKey("theme_palette") // ocean | violet | mono | mint
     val APPEARANCE_MODE_KEY = stringPreferencesKey("appearance_mode") // system | light | dark
     val REDUCE_ANIMATIONS_KEY = booleanPreferencesKey("reduce_animations") // true = minimal motion for low-end devices
+    val QUIET_HOURS_ENABLED_KEY = booleanPreferencesKey("quiet_hours_enabled")
+    val QUIET_HOURS_START_MIN_KEY = intPreferencesKey("quiet_hours_start_min") // minutes since midnight
+    val QUIET_HOURS_END_MIN_KEY = intPreferencesKey("quiet_hours_end_min")
 }
 
 // ---------- Write helpers ----------
@@ -97,6 +101,16 @@ suspend fun Context.saveAppearanceMode(mode: String) =
 suspend fun Context.saveReduceAnimations(reduce: Boolean) =
     dataStore.edit { it[AppPrefsKeys.REDUCE_ANIMATIONS_KEY] = reduce }
 
+suspend fun Context.saveQuietHours(enabled: Boolean, startMin: Int, endMin: Int) =
+    dataStore.edit {
+        it[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] = enabled
+        it[AppPrefsKeys.QUIET_HOURS_START_MIN_KEY] = startMin.coerceIn(0, 1439)
+        it[AppPrefsKeys.QUIET_HOURS_END_MIN_KEY] = endMin.coerceIn(0, 1439)
+    }
+
+suspend fun Context.saveQuietHoursEnabled(enabled: Boolean) =
+    dataStore.edit { it[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] = enabled }
+
 // ---------- Read helpers ----------
 
 val Context.language: Flow<String>
@@ -151,3 +165,12 @@ val Context.appearanceMode: Flow<String>
 
 val Context.reduceAnimations: Flow<Boolean>
     get() = dataStore.data.map { it[AppPrefsKeys.REDUCE_ANIMATIONS_KEY] ?: true }.distinctUntilChanged()
+
+val Context.quietHoursEnabled: Flow<Boolean>
+    get() = dataStore.data.map { it[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] ?: false }.distinctUntilChanged()
+
+val Context.quietHoursStartMin: Flow<Int>
+    get() = dataStore.data.map { it[AppPrefsKeys.QUIET_HOURS_START_MIN_KEY] ?: (22 * 60 + 30) }.distinctUntilChanged()
+
+val Context.quietHoursEndMin: Flow<Int>
+    get() = dataStore.data.map { it[AppPrefsKeys.QUIET_HOURS_END_MIN_KEY] ?: (7 * 60) }.distinctUntilChanged()

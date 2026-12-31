@@ -116,6 +116,9 @@ import com.bolpay.app.data.prefs.loudBoost
 import com.bolpay.app.data.prefs.maxAmount
 import com.bolpay.app.data.prefs.phraseTemplate
 import com.bolpay.app.data.prefs.preferHdVoice
+import com.bolpay.app.data.prefs.quietHoursEnabled
+import com.bolpay.app.data.prefs.quietHoursEndMin
+import com.bolpay.app.data.prefs.quietHoursStartMin
 import com.bolpay.app.data.prefs.reduceAnimations
 import com.bolpay.app.data.prefs.saveAppearanceMode
 import com.bolpay.app.data.prefs.saveChimeEnabled
@@ -128,6 +131,8 @@ import com.bolpay.app.data.prefs.saveMaxAmount
 import com.bolpay.app.data.prefs.savePaused
 import com.bolpay.app.data.prefs.savePhraseTemplate
 import com.bolpay.app.data.prefs.savePreferHdVoice
+import com.bolpay.app.data.prefs.saveQuietHours
+import com.bolpay.app.data.prefs.saveQuietHoursEnabled
 import com.bolpay.app.data.prefs.saveReduceAnimations
 import com.bolpay.app.data.prefs.saveSpeechRate
 import com.bolpay.app.data.prefs.saveThemePalette
@@ -142,10 +147,12 @@ import com.bolpay.app.data.prefs.voiceNameFor
 import com.bolpay.app.ui.components.AmountLimitCard
 import com.bolpay.app.ui.components.BolPayMark
 import com.bolpay.app.ui.components.CollectionVaultScreen
+import com.bolpay.app.ui.components.DataAndUpdatesCard
 import com.bolpay.app.ui.components.LanguageToggle
 import com.bolpay.app.ui.components.LocalReduceMotion
 import com.bolpay.app.ui.components.PaymentCard
 import com.bolpay.app.ui.components.PermissionDialog
+import com.bolpay.app.ui.components.QuietHoursCard
 import com.bolpay.app.ui.components.SoundWaveBars
 import com.bolpay.app.ui.components.StatusCard
 import com.bolpay.app.ui.components.ThemeSettingsCard
@@ -160,10 +167,16 @@ import com.bolpay.app.ui.theme.SuccessGreenBg
 import com.bolpay.app.ui.theme.SuccessGreenDark
 import com.bolpay.app.ui.theme.WarningAmber
 import com.bolpay.app.ui.theme.WarningAmberBg
+import android.net.Uri
+import com.bolpay.app.service.BolPayTileService
+import com.bolpay.app.utils.BackupManager
 import com.bolpay.app.utils.ChimeImportResult
 import com.bolpay.app.utils.ChimeManager
+import com.bolpay.app.utils.CsvExporter
 import com.bolpay.app.utils.SpeechFormatter
 import com.bolpay.app.utils.TtsVoiceSelector
+import com.bolpay.app.utils.UpdateCheckResult
+import com.bolpay.app.utils.UpdateChecker
 import com.bolpay.app.utils.VaultAuth
 import com.bolpay.app.utils.VoiceOption
 import com.bolpay.app.widget.BolPayWidgetProvider
@@ -213,6 +226,15 @@ fun HomeUi(
     val themePalette by remember(context) { context.themePalette }.collectAsState(initial = "ocean")
     val appearanceMode by remember(context) { context.appearanceMode }.collectAsState(initial = "system")
     val reduceAnimations by remember(context) { context.reduceAnimations }.collectAsState(initial = true)
+    val quietHoursEnabled by remember(context) { context.quietHoursEnabled }.collectAsState(initial = false)
+    val quietHoursStartMin by remember(context) { context.quietHoursStartMin }.collectAsState(initial = 22 * 60 + 30)
+    val quietHoursEndMin by remember(context) { context.quietHoursEndMin }.collectAsState(initial = 7 * 60)
+
+    val currentVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1"
+        }.getOrDefault("1.1")
+    }
 
     val payments by remember(db) { db.paymentDao().getAll() }.collectAsState(initial = emptyList())
 
@@ -230,6 +252,13 @@ fun HomeUi(
     var showPermissionDialog by remember { mutableStateOf(!isPermissionEnabled) }
     var showPinDialog by remember { mutableStateOf(false) }
     var activePlayingId by remember { mutableStateOf<String?>(null) }
+
+    // Backup / Restore / Update Checker state
+    var pendingExportBackupUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
 
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -325,6 +354,35 @@ fun HomeUi(
                 }
             }
         }
+    }
+
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    CsvExporter.writeCsv(context, uri, payments)
+                }
+                res.onSuccess { count ->
+                    Toast.makeText(context, "Exported $count payments to CSV", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "Export failed: ${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) pendingExportBackupUri = uri
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingImportBackupUri = uri
     }
 
     DisposableEffect(Unit) {
@@ -507,6 +565,7 @@ fun HomeUi(
                             scope.launch {
                                 context.savePaused(!isPaused)
                                 BolPayWidgetProvider.refreshAll(context)
+                                BolPayTileService.requestRefresh(context)
                             }
                         },
                         onTestSound = {
@@ -547,6 +606,12 @@ fun HomeUi(
                         loudBoost = loudBoost,
                         thresholdEnabled = thresholdEnabled,
                         maxAmount = maxAmount,
+                        quietHoursEnabled = quietHoursEnabled,
+                        quietHoursStartMin = quietHoursStartMin,
+                        quietHoursEndMin = quietHoursEndMin,
+                        currentVersion = currentVersion,
+                        isCheckingUpdate = isCheckingUpdate,
+                        updateStatusText = updateStatusText,
                         isBatteryUnrestricted = isBatteryUnrestricted,
                         isPlayingTest = activePlayingId == "settings-test",
                         onBack = {
@@ -597,6 +662,39 @@ fun HomeUi(
                         onToggleLoudBoost = { enabled -> scope.launch { context.saveLoudBoost(enabled) } },
                         onToggleThreshold = { enabled -> scope.launch { context.saveThresholdEnabled(enabled) } },
                         onSelectAmount = { amt -> scope.launch { context.saveMaxAmount(amt) } },
+                        onToggleQuietHours = { enabled -> scope.launch { context.saveQuietHoursEnabled(enabled) } },
+                        onChangeQuietRange = { s, e -> scope.launch { context.saveQuietHours(true, s, e) } },
+                        onExportBackup = {
+                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+                            backupExportLauncher.launch("BolPay-Backup-$stamp.bolpay")
+                        },
+                        onImportBackup = {
+                            backupImportLauncher.launch(arrayOf("*/*"))
+                        },
+                        onCheckUpdates = {
+                            isCheckingUpdate = true
+                            updateStatusText = "Checking GitHub Releases…"
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    UpdateChecker.checkNow(currentVersion)
+                                }
+                                isCheckingUpdate = false
+                                when (result) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        updateStatusText = "Update available: v${result.latestVersion}"
+                                        availableUpdate = result
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        updateStatusText = "You're up to date (v${result.currentVersion})"
+                                        Toast.makeText(context, "BolPay is up to date!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    is UpdateCheckResult.Error -> {
+                                        updateStatusText = "Check failed: ${result.message}"
+                                        Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        },
                         onOpenTtsSettings = {
                             runCatching {
                                 context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
@@ -650,6 +748,10 @@ fun HomeUi(
                                     "Share daily summary"
                                 )
                             )
+                        },
+                        onExportCsv = {
+                            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+                            csvExportLauncher.launch("BolPay-Payments-$stamp.csv")
                         }
                     )
                 }
@@ -685,6 +787,157 @@ fun HomeUi(
             }
         )
     }
+
+    pendingExportBackupUri?.let { uri ->
+        BackupPassphraseDialog(
+            title = "Encrypt Backup",
+            subtitle = "Choose a passphrase (min 4 chars) to lock your local .bolpay backup file. You'll need it to restore.",
+            confirmLabel = "Save Encrypted",
+            onDismiss = { pendingExportBackupUri = null },
+            onConfirm = { pass ->
+                pendingExportBackupUri = null
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        BackupManager.exportEncryptedBackup(context, uri, pass)
+                    }
+                    res.onSuccess { count ->
+                        Toast.makeText(context, "Encrypted backup saved ($count payments)", Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Backup failed", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
+    }
+
+    pendingImportBackupUri?.let { uri ->
+        BackupPassphraseDialog(
+            title = "Restore Backup",
+            subtitle = "Enter the passphrase used when creating this .bolpay backup. Duplicate payments are skipped automatically.",
+            confirmLabel = "Restore",
+            onDismiss = { pendingImportBackupUri = null },
+            onConfirm = { pass ->
+                pendingImportBackupUri = null
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        BackupManager.importEncryptedBackup(context, uri, pass)
+                    }
+                    res.onSuccess { stats ->
+                        BolPayWidgetProvider.refreshAll(context)
+                        Toast.makeText(
+                            context,
+                            "Restored ${stats.paymentsCount} new payments & settings",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Restore failed", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
+    }
+
+    availableUpdate?.let { info ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Update Available: v${info.latestVersion}") },
+            text = {
+                Column {
+                    Text(
+                        text = "You have v${info.currentVersion}. A newer release is ready on GitHub.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (info.releaseNotes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = info.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableUpdate = null
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Download APK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) { Text("Later") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BackupPassphraseDialog(
+    title: String,
+    subtitle: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var passphrase by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it; error = null },
+                    label = { Text("Passphrase") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { msg -> { Text(msg) } }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (passphrase.length < 4) {
+                        error = "At least 4 characters required"
+                    } else {
+                        onConfirm(passphrase)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
@@ -1247,6 +1500,12 @@ private fun SettingsScreenContent(
     loudBoost: Boolean,
     thresholdEnabled: Boolean,
     maxAmount: String,
+    quietHoursEnabled: Boolean,
+    quietHoursStartMin: Int,
+    quietHoursEndMin: Int,
+    currentVersion: String,
+    isCheckingUpdate: Boolean,
+    updateStatusText: String?,
     isBatteryUnrestricted: Boolean,
     isPlayingTest: Boolean,
     onBack: () -> Unit,
@@ -1267,6 +1526,11 @@ private fun SettingsScreenContent(
     onToggleLoudBoost: (Boolean) -> Unit,
     onToggleThreshold: (Boolean) -> Unit,
     onSelectAmount: (String) -> Unit,
+    onToggleQuietHours: (Boolean) -> Unit,
+    onChangeQuietRange: (Int, Int) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onOpenTtsSettings: () -> Unit,
     onOpenBattery: () -> Unit,
     onTestVoice: () -> Unit
@@ -1403,8 +1667,33 @@ private fun SettingsScreenContent(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
+        item(key = "quiet-hours-card") {
+            QuietHoursCard(
+                enabled = quietHoursEnabled,
+                startMin = quietHoursStartMin,
+                endMin = quietHoursEndMin,
+                onToggle = onToggleQuietHours,
+                onChangeRange = onChangeQuietRange,
+                modifier = Modifier.staggeredFadeIn(200)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        item(key = "data-updates-card") {
+            DataAndUpdatesCard(
+                currentVersion = currentVersion,
+                isCheckingUpdate = isCheckingUpdate,
+                updateStatusText = updateStatusText,
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
+                onCheckUpdates = onCheckUpdates,
+                modifier = Modifier.staggeredFadeIn(220)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
         item(key = "battery-card") {
-            Box(modifier = Modifier.staggeredFadeIn(210)) {
+            Box(modifier = Modifier.staggeredFadeIn(240)) {
                 BatteryStatusRow(
                     isUnrestricted = isBatteryUnrestricted,
                     currentLang = currentLang,
