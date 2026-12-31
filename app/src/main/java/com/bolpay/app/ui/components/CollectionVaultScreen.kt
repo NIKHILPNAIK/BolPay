@@ -298,18 +298,16 @@ fun CollectionVaultScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(126.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
                         dailyBars.forEachIndexed { idx, bar ->
-                            val rawFrac = if (bar.amount > 0.0) (bar.amount / maxBar).toFloat().coerceIn(0.08f, 1f) else 0.04f
+                            val rawFrac = if (bar.amount > 0.0) (bar.amount / maxBar).toFloat().coerceIn(0.10f, 1f) else 0.05f
                             val animFrac by animateFloatAsState(
-                                targetValue = if (started) rawFrac else 0.04f,
+                                targetValue = if (started) rawFrac else 0.05f,
                                 animationSpec = if (reduceMotion) tween(0) else tween(500, delayMillis = idx * 45, easing = FastOutSlowInEasing),
                                 label = "dayBar$idx"
                             )
@@ -320,34 +318,45 @@ fun CollectionVaultScreen(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Bottom
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                if (bar.amount > 0.0) {
-                                    Text(
-                                        text = compactAmount(bar.amount),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (bar.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Clip
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                }
-                                Box(
+                                // Fixed-height bar + value slot so all 7 day labels sit on one clean baseline and never clip
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height((82f * animFrac).dp)
-                                        .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                                        .background(barColor)
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                        .height(112.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    if (bar.amount > 0.0) {
+                                        Text(
+                                            text = "₹${compactAmount(bar.amount)}",
+                                            fontSize = 9.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (bar.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Clip
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height((84f * animFrac).dp)
+                                            .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                            .background(barColor)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = bar.label,
                                     fontSize = 10.sp,
+                                    lineHeight = 13.sp,
                                     fontWeight = if (bar.isToday) FontWeight.Bold else FontWeight.Medium,
                                     color = if (bar.isToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
