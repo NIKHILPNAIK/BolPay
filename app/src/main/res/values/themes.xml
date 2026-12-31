@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.BolPay" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface_bg</item>
+    </style>
+</resources>

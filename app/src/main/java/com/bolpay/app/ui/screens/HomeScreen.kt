@@ -1,0 +1,1550 @@
+package com.bolpay.app.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.bolpay.app.R
+import com.bolpay.app.data.local.AppDatabase
+import com.bolpay.app.data.local.PaymentEntity
+import com.bolpay.app.data.prefs.appearanceMode
+import com.bolpay.app.data.prefs.chimeEnabled
+import com.bolpay.app.data.prefs.chimeSound
+import com.bolpay.app.data.prefs.clearCustomChime
+import com.bolpay.app.data.prefs.customChimeName
+import com.bolpay.app.data.prefs.customChimePath
+import com.bolpay.app.data.prefs.language
+import com.bolpay.app.data.prefs.loudBoost
+import com.bolpay.app.data.prefs.maxAmount
+import com.bolpay.app.data.prefs.phraseTemplate
+import com.bolpay.app.data.prefs.preferHdVoice
+import com.bolpay.app.data.prefs.saveAppearanceMode
+import com.bolpay.app.data.prefs.saveChimeEnabled
+import com.bolpay.app.data.prefs.saveChimeSound
+import com.bolpay.app.data.prefs.saveCustomChime
+import com.bolpay.app.data.prefs.saveLanguage
+import com.bolpay.app.data.prefs.saveLoudBoost
+import com.bolpay.app.data.prefs.announcementsPaused
+import com.bolpay.app.data.prefs.saveMaxAmount
+import com.bolpay.app.data.prefs.savePaused
+import com.bolpay.app.data.prefs.savePhraseTemplate
+import com.bolpay.app.data.prefs.savePreferHdVoice
+import com.bolpay.app.data.prefs.saveSpeechRate
+import com.bolpay.app.data.prefs.saveThemePalette
+import com.bolpay.app.data.prefs.saveThresholdEnabled
+import com.bolpay.app.data.prefs.saveVaultPinHash
+import com.bolpay.app.data.prefs.saveVoiceName
+import com.bolpay.app.data.prefs.speechRate
+import com.bolpay.app.data.prefs.themePalette
+import com.bolpay.app.data.prefs.thresholdEnabled
+import com.bolpay.app.data.prefs.vaultPinHash
+import com.bolpay.app.data.prefs.voiceNameFor
+import com.bolpay.app.ui.components.AmountLimitCard
+import com.bolpay.app.ui.components.BolPayMark
+import com.bolpay.app.ui.components.CollectionVaultScreen
+import com.bolpay.app.ui.components.LanguageToggle
+import com.bolpay.app.ui.components.PaymentCard
+import com.bolpay.app.ui.components.PermissionDialog
+import com.bolpay.app.ui.components.SoundWaveBars
+import com.bolpay.app.ui.components.StatusCard
+import com.bolpay.app.ui.components.ThemeSettingsCard
+import com.bolpay.app.ui.components.VoiceSettingsCard
+import com.bolpay.app.ui.components.VolumeSlider
+import com.bolpay.app.ui.components.appBadgeStyle
+import com.bolpay.app.ui.components.bouncyClick
+import com.bolpay.app.ui.theme.AlertRed
+import com.bolpay.app.ui.theme.SuccessGreen
+import com.bolpay.app.ui.theme.SuccessGreenBg
+import com.bolpay.app.ui.theme.SuccessGreenDark
+import com.bolpay.app.ui.theme.WarningAmber
+import com.bolpay.app.ui.theme.WarningAmberBg
+import com.bolpay.app.utils.ChimeImportResult
+import com.bolpay.app.utils.ChimeManager
+import com.bolpay.app.utils.SpeechFormatter
+import com.bolpay.app.utils.TtsVoiceSelector
+import com.bolpay.app.utils.VaultAuth
+import com.bolpay.app.utils.VoiceOption
+import com.bolpay.app.widget.BolPayWidgetProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private enum class BolPayScreen { Home, Settings, Vault }
+
+@Composable
+fun HomeUi(
+    onOpenSettings: () -> Unit,
+    onOpenBattery: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val db = remember(context) { AppDatabase.getDatabase(context) }
+
+    var activeScreen by remember { mutableStateOf(BolPayScreen.Home) }
+    BackHandler(enabled = activeScreen != BolPayScreen.Home) {
+        activeScreen = BolPayScreen.Home
+    }
+
+    val currentLang by remember(context) { context.language }.collectAsState(initial = "en")
+    val thresholdEnabled by remember(context) { context.thresholdEnabled }.collectAsState(initial = true)
+    val maxAmount by remember(context) { context.maxAmount }.collectAsState(initial = "2000")
+    val speechRate by remember(context) { context.speechRate }.collectAsState(initial = 0.90f)
+    val chimeEnabled by remember(context) { context.chimeEnabled }.collectAsState(initial = true)
+    val chimeSound by remember(context) { context.chimeSound }.collectAsState(initial = "default")
+    val customChimePath by remember(context) { context.customChimePath }.collectAsState(initial = "")
+    val customChimeName by remember(context) { context.customChimeName }.collectAsState(initial = "")
+    val phraseTemplate by remember(context) { context.phraseTemplate }.collectAsState(initial = "amount_app")
+    val loudBoost by remember(context) { context.loudBoost }.collectAsState(initial = false)
+    val isPaused by remember(context) { context.announcementsPaused }.collectAsState(initial = false)
+    val selectedVoiceName by remember(context, currentLang) {
+        context.voiceNameFor(currentLang)
+    }.collectAsState(initial = "")
+    val preferHdVoice by remember(context) { context.preferHdVoice }.collectAsState(initial = true)
+    val vaultPinHash by remember(context) { context.vaultPinHash }.collectAsState(initial = "")
+    val themePalette by remember(context) { context.themePalette }.collectAsState(initial = "ocean")
+    val appearanceMode by remember(context) { context.appearanceMode }.collectAsState(initial = "system")
+
+    val payments by remember(db) { db.paymentDao().getAll() }.collectAsState(initial = emptyList())
+
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    var volumePct by remember(audioManager) {
+        val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curV = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        mutableIntStateOf(((curV.toFloat() / maxV) * 100f).roundToInt())
+    }
+
+    var isPermissionEnabled by remember { mutableStateOf(isNotificationAccessEnabled(context)) }
+    var isBatteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    var showPermissionDialog by remember { mutableStateOf(!isPermissionEnabled) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var activePlayingId by remember { mutableStateOf<String?>(null) }
+
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var chimePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var savedPreviewVolume by remember { mutableStateOf<Int?>(null) }
+    var previewEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
+    var previewGlobalEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
+
+    fun restorePreviewBoost() {
+        runCatching { previewEnhancer?.enabled = false }
+        runCatching { previewGlobalEnhancer?.enabled = false }
+        savedPreviewVolume?.let { prev ->
+            runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, prev, 0) }
+            savedPreviewVolume = null
+        }
+    }
+
+    val availableVoices: List<VoiceOption> = remember(tts, ttsReady, currentLang) {
+        if (ttsReady) TtsVoiceSelector.listVoicesForLocale(tts, currentLang) else emptyList()
+    }
+
+    // Defer TTS and MediaPlayer creation past first frame for instant startup
+    LaunchedEffect(context) {
+        val engine = TextToSpeech(context.applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+            }
+        }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post {
+                    restorePreviewBoost()
+                    activePlayingId = null
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                mainHandler.post {
+                    restorePreviewBoost()
+                    activePlayingId = null
+                }
+            }
+        })
+        tts = engine
+
+        chimePlayer = withContext(Dispatchers.IO) {
+            val useCustom = chimeSound == "custom" && customChimePath.isNotBlank()
+            ChimeManager.createPlayer(context.applicationContext, useCustom, customChimePath)
+        }
+    }
+
+    // Reload the active chime smoothly when default/custom changes
+    LaunchedEffect(chimeSound, customChimePath) {
+        val loaded = withContext(Dispatchers.IO) {
+            val useCustom = chimeSound == "custom" && customChimePath.isNotBlank()
+            ChimeManager.createPlayer(context.applicationContext, useCustom, customChimePath)
+        }
+        chimePlayer?.release()
+        chimePlayer = loaded
+    }
+
+    fun previewChime(useCustom: Boolean, path: String) {
+        scope.launch {
+            val player = withContext(Dispatchers.IO) {
+                ChimeManager.createPlayer(context.applicationContext, useCustom, path)
+            }
+            player?.let { mp ->
+                mp.setOnCompletionListener { it.release() }
+                mp.start()
+            }
+        }
+    }
+
+    val chimePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    ChimeManager.importCustomChime(context, uri)
+                }
+                when (result) {
+                    is ChimeImportResult.Success -> {
+                        context.saveCustomChime(result.filePath, result.displayName)
+                        Toast.makeText(context, "Custom chime set: ${result.displayName}", Toast.LENGTH_SHORT).show()
+                        previewChime(useCustom = true, path = result.filePath)
+                    }
+                    is ChimeImportResult.Error -> {
+                        Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            mainHandler.removeCallbacksAndMessages(null)
+            restorePreviewBoost()
+            runCatching { previewEnhancer?.release() }
+            runCatching { previewGlobalEnhancer?.release() }
+            tts?.stop()
+            tts?.shutdown()
+            chimePlayer?.release()
+        }
+    }
+
+    // Auto-lock the Collection Vault whenever the app leaves the foreground
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isPermissionEnabled = isNotificationAccessEnabled(context)
+                    isBatteryUnrestricted = isIgnoringBatteryOptimizations(context)
+                    val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val curV = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    volumePct = ((curV.toFloat() / maxV) * 100f).roundToInt()
+                    if (isPermissionEnabled) showPermissionDialog = false
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (activeScreen == BolPayScreen.Vault) {
+                        activeScreen = BolPayScreen.Home
+                    }
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requestUnlockVault() {
+        val activity = context as? FragmentActivity
+        if (activity != null && VaultAuth.canUseDeviceAuth(activity)) {
+            VaultAuth.authenticate(
+                activity = activity,
+                title = if (currentLang == "kn") "ಸಂಗ್ರಹ ವಾಲ್ಟ್ ಅನ್‌ಲಾಕ್" else "Unlock Collection Vault",
+                subtitle = if (currentLang == "kn") {
+                    "ಇಂದಿನ ಒಟ್ಟು ಮೊತ್ತ ನೋಡಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ PIN ಬಳಸಿ"
+                } else {
+                    "Use fingerprint or device PIN to view today's totals"
+                },
+                onSuccess = { activeScreen = BolPayScreen.Vault },
+                onError = { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            )
+        } else {
+            // Device has no screen lock set — use BolPay's local 4-digit PIN dialog
+            showPinDialog = true
+        }
+    }
+
+    fun speakAnnouncement(
+        rawAmount: String,
+        appName: String,
+        senderName: String?,
+        playChimeFirst: Boolean,
+        utteranceId: String,
+        voiceOverride: String? = null
+    ) {
+        val engine = tts ?: return
+        val phrase = SpeechFormatter.buildAnnouncementPhrase(
+            rawAmount = rawAmount,
+            appName = appName,
+            lang = currentLang,
+            senderName = senderName,
+            templateId = phraseTemplate
+        )
+        val chosenVoice = voiceOverride ?: selectedVoiceName
+
+        if (loudBoost) {
+            if (savedPreviewVolume == null) {
+                savedPreviewVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            }
+            val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxV, 0) }
+            chimePlayer?.audioSessionId?.let { sessionId ->
+                runCatching {
+                    previewEnhancer?.release()
+                    previewEnhancer = LoudnessEnhancer(sessionId).apply {
+                        setTargetGain(900)
+                        enabled = true
+                    }
+                }
+            }
+            runCatching {
+                if (previewGlobalEnhancer == null) previewGlobalEnhancer = LoudnessEnhancer(0)
+                previewGlobalEnhancer?.setTargetGain(900)
+                previewGlobalEnhancer?.enabled = true
+            }
+            mainHandler.postDelayed({ restorePreviewBoost() }, 8_000)
+        }
+
+        activePlayingId = utteranceId
+        var spoke = false
+        val doSpeak = {
+            if (!spoke && ttsReady) {
+                spoke = true
+                mainHandler.removeCallbacksAndMessages(null)
+                TtsVoiceSelector.configure(
+                    tts = engine,
+                    langCode = currentLang,
+                    speechRate = speechRate,
+                    preferredVoiceName = chosenVoice,
+                    preferHdVoice = preferHdVoice
+                )
+                engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            } else if (!ttsReady) {
+                activePlayingId = null
+            }
+        }
+
+        val player = chimePlayer
+        if (playChimeFirst && chimeEnabled && player != null) {
+            try {
+                if (player.isPlaying) player.pause()
+                player.setOnCompletionListener {
+                    mainHandler.postDelayed({ doSpeak() }, 90)
+                }
+                player.seekTo(0)
+                player.start()
+                mainHandler.postDelayed({ doSpeak() }, 1800)
+            } catch (_: Exception) {
+                doSpeak()
+            }
+        } else {
+            doSpeak()
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        AnimatedContent(
+            targetState = activeScreen,
+            transitionSpec = {
+                if (targetState != BolPayScreen.Home) {
+                    (slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(200)) { -it / 6 } + fadeOut(tween(180)))
+                } else {
+                    (slideInHorizontally(tween(240)) { -it / 4 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(180)))
+                }
+            },
+            label = "screenSwitch",
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) { screen ->
+            when (screen) {
+                BolPayScreen.Home -> {
+                    HomeFeedContent(
+                        db = db,
+                        payments = payments,
+                        currentLang = currentLang,
+                        isPermissionEnabled = isPermissionEnabled,
+                        isBatteryUnrestricted = isBatteryUnrestricted,
+                        isPaused = isPaused,
+                        speechRate = speechRate,
+                        volumePct = volumePct,
+                        activePlayingId = activePlayingId,
+                        onLangChange = { lang -> scope.launch { context.saveLanguage(lang) } },
+                        onOpenSettingsSheet = { activeScreen = BolPayScreen.Settings },
+                        onOpenVault = { requestUnlockVault() },
+                        onOpenPermission = {
+                            if (isPermissionEnabled) onOpenSettings() else showPermissionDialog = true
+                        },
+                        onOpenBattery = onOpenBattery,
+                        onTogglePause = {
+                            scope.launch {
+                                context.savePaused(!isPaused)
+                                BolPayWidgetProvider.refreshAll(context)
+                            }
+                        },
+                        onTestSound = {
+                            speakAnnouncement(
+                                rawAmount = "₹500",
+                                appName = "PhonePe",
+                                senderName = "Akhii",
+                                playChimeFirst = true,
+                                utteranceId = "test"
+                            )
+                        },
+                        onReplayPayment = { payment, id ->
+                            speakAnnouncement(
+                                rawAmount = payment.amount,
+                                appName = payment.appName,
+                                senderName = payment.senderName,
+                                playChimeFirst = id.startsWith("sheet-"),
+                                utteranceId = id
+                            )
+                        }
+                    )
+                }
+
+                BolPayScreen.Settings -> {
+                    SettingsScreenContent(
+                        currentLang = currentLang,
+                        paletteId = themePalette,
+                        appearanceMode = appearanceMode,
+                        phraseTemplate = phraseTemplate,
+                        speechRate = speechRate,
+                        preferHdVoice = preferHdVoice,
+                        selectedVoiceName = selectedVoiceName,
+                        availableVoices = availableVoices,
+                        chimeEnabled = chimeEnabled,
+                        chimeSound = chimeSound,
+                        customChimeName = customChimeName,
+                        loudBoost = loudBoost,
+                        thresholdEnabled = thresholdEnabled,
+                        maxAmount = maxAmount,
+                        isBatteryUnrestricted = isBatteryUnrestricted,
+                        isPlayingTest = activePlayingId == "settings-test",
+                        onBack = {
+                            val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val curV = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            volumePct = ((curV.toFloat() / maxV) * 100f).roundToInt()
+                            activeScreen = BolPayScreen.Home
+                        },
+                        onSelectPalette = { pal -> scope.launch { context.saveThemePalette(pal) } },
+                        onSelectAppearance = { mode -> scope.launch { context.saveAppearanceMode(mode) } },
+                        onSelectLanguage = { lang -> scope.launch { context.saveLanguage(lang) } },
+                        onSelectTemplate = { tpl -> scope.launch { context.savePhraseTemplate(tpl) } },
+                        onSelectSpeed = { rate -> scope.launch { context.saveSpeechRate(rate) } },
+                        onToggleHdVoice = { hd -> scope.launch { context.savePreferHdVoice(hd) } },
+                        onSelectVoice = { id -> scope.launch { context.saveVoiceName(currentLang, id) } },
+                        onPreviewVoice = { id ->
+                            speakAnnouncement(
+                                rawAmount = "₹500",
+                                appName = "PhonePe",
+                                senderName = "Akhii",
+                                playChimeFirst = false,
+                                utteranceId = "voice-preview",
+                                voiceOverride = id
+                            )
+                        },
+                        onToggleChime = { enabled -> scope.launch { context.saveChimeEnabled(enabled) } },
+                        onSelectDefaultChime = {
+                            scope.launch { context.saveChimeSound("default") }
+                            previewChime(useCustom = false, path = "")
+                        },
+                        onUseCustomChime = {
+                            if (customChimePath.isNotBlank()) {
+                                scope.launch { context.saveChimeSound("custom") }
+                                previewChime(useCustom = true, path = customChimePath)
+                            }
+                        },
+                        onPickCustomChime = {
+                            chimePickerLauncher.launch(arrayOf("audio/*"))
+                        },
+                        onRemoveCustomChime = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { ChimeManager.deleteCustomChime(context) }
+                                context.clearCustomChime()
+                                Toast.makeText(context, "Switched back to default chime", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onToggleLoudBoost = { enabled -> scope.launch { context.saveLoudBoost(enabled) } },
+                        onToggleThreshold = { enabled -> scope.launch { context.saveThresholdEnabled(enabled) } },
+                        onSelectAmount = { amt -> scope.launch { context.saveMaxAmount(amt) } },
+                        onOpenTtsSettings = {
+                            runCatching {
+                                context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                            }
+                        },
+                        onOpenBattery = onOpenBattery,
+                        onTestVoice = {
+                            speakAnnouncement(
+                                rawAmount = "₹500",
+                                appName = "PhonePe",
+                                senderName = "Akhii",
+                                playChimeFirst = chimeEnabled,
+                                utteranceId = "settings-test"
+                            )
+                        }
+                    )
+                }
+
+                BolPayScreen.Vault -> {
+                    CollectionVaultScreen(
+                        payments = payments,
+                        currentLang = currentLang,
+                        onLockAndBack = { activeScreen = BolPayScreen.Home },
+                        onShareSummary = { total, count, todayList ->
+                            val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                            val totalFmt = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).format(total)
+                            val byApp = todayList
+                                .groupBy { it.appName }
+                                .entries
+                                .joinToString("\n") { (app, list) ->
+                                    val sum = list.sumOf {
+                                        it.amount.replace("₹", "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
+                                    }
+                                    val sumFmt = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).format(sum)
+                                    "• $app: ₹$sumFmt (${list.size})"
+                                }
+                            val body = buildString {
+                                appendLine("BolPay — $dateStr")
+                                appendLine("Today's Total: ₹$totalFmt ($count payments)")
+                                if (byApp.isNotBlank()) {
+                                    appendLine()
+                                    appendLine(byApp)
+                                }
+                            }.trim()
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, body)
+                                    },
+                                    "Share daily summary"
+                                )
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPermissionDialog) {
+        PermissionDialog(
+            onDismiss = { showPermissionDialog = false },
+            onOpenSettings = onOpenSettings
+        )
+    }
+
+    if (showPinDialog) {
+        VaultPinDialog(
+            hasExistingPin = vaultPinHash.isNotBlank(),
+            onDismiss = { showPinDialog = false },
+            onConfirmPin = { entered ->
+                val hashed = VaultAuth.hashPin(entered)
+                if (vaultPinHash.isBlank()) {
+                    scope.launch { context.saveVaultPinHash(hashed) }
+                    showPinDialog = false
+                    activeScreen = BolPayScreen.Vault
+                    true
+                } else if (hashed == vaultPinHash) {
+                    showPinDialog = false
+                    activeScreen = BolPayScreen.Vault
+                    true
+                } else {
+                    false
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun VaultPinDialog(
+    hasExistingPin: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmPin: (String) -> Boolean
+) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = if (hasExistingPin) "Enter Vault PIN" else "Set 4-digit Vault PIN",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = if (hasExistingPin) {
+                        "Enter your BolPay PIN to view today's collection."
+                    } else {
+                        "Create a PIN to keep your daily totals private."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) { pin = it; error = null } },
+                    label = { Text("4-digit PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { msg -> { Text(msg) } }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (pin.length < 4) {
+                        error = "Enter 4 digits"
+                    } else if (!onConfirmPin(pin)) {
+                        error = "Incorrect PIN"
+                        pin = ""
+                    }
+                },
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(if (hasExistingPin) "Unlock" else "Save & Open")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeFeedContent(
+    db: AppDatabase,
+    payments: List<PaymentEntity>,
+    currentLang: String,
+    isPermissionEnabled: Boolean,
+    isBatteryUnrestricted: Boolean,
+    isPaused: Boolean,
+    speechRate: Float,
+    volumePct: Int,
+    activePlayingId: String?,
+    onLangChange: (String) -> Unit,
+    onOpenSettingsSheet: () -> Unit,
+    onOpenVault: () -> Unit,
+    onOpenPermission: () -> Unit,
+    onOpenBattery: () -> Unit,
+    onTogglePause: () -> Unit,
+    onTestSound: () -> Unit,
+    onReplayPayment: (PaymentEntity, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedDateFilter by remember { mutableStateOf("All") }
+    var selectedAppFilter by remember { mutableStateOf("All") }
+    var selectedPayment by remember { mutableStateOf<PaymentEntity?>(null) }
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    val latestPayment = payments.firstOrNull()
+    val dateFilterOptions = remember { listOf("All", "Today", "Yesterday", "7 Days") }
+
+    val appFilterOptions = remember(payments) {
+        val uniqueApps = payments.map { it.appName }.distinct()
+        if (uniqueApps.size <= 1) emptyList() else listOf("All") + uniqueApps
+    }
+
+    val filteredPayments = remember(payments, selectedAppFilter, selectedDateFilter, searchQuery) {
+        val startOfToday = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val startOfYesterday = startOfToday - 86_400_000L
+        val startOfWeek = startOfToday - (6L * 86_400_000L)
+        val q = searchQuery.trim().lowercase(Locale.ROOT)
+
+        payments.filter { p ->
+            val matchesDate = when (selectedDateFilter) {
+                "Today" -> p.timestamp >= startOfToday
+                "Yesterday" -> p.timestamp in startOfYesterday until startOfToday
+                "7 Days" -> p.timestamp >= startOfWeek
+                else -> true
+            }
+            val matchesApp = selectedAppFilter == "All" || p.appName == selectedAppFilter
+            val matchesQuery = q.isEmpty() ||
+                (p.senderName?.lowercase(Locale.ROOT)?.contains(q) == true) ||
+                p.amount.lowercase(Locale.ROOT).contains(q) ||
+                p.appName.lowercase(Locale.ROOT).contains(q) ||
+                p.rawMessage.lowercase(Locale.ROOT).contains(q)
+            matchesDate && matchesApp && matchesQuery
+        }
+    }
+
+    val speedLabel = when {
+        speechRate < 0.85f -> if (currentLang == "kn") "ನಿಧಾನ" else "Slow"
+        speechRate > 0.98f -> if (currentLang == "kn") "ವೇಗ" else "Fast"
+        else -> if (currentLang == "kn") "ಸಾಮಾನ್ಯ" else "Normal"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp)
+    ) {
+        // --- Brand Header ---
+        item(key = "header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BolPayMark(size = 32.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onBackground)) {
+                                append("Bol")
+                            }
+                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                                append("Pay")
+                            }
+                        },
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.7).sp
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LanguageToggle(
+                        currentLang = currentLang,
+                        onLangChange = onLangChange
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .bouncyClick(pressedScale = 0.88f, onClick = onOpenSettingsSheet),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Voice settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- Privacy-First Editorial Bento Hero (Latest payment only; NO total shown!) ---
+        item(key = "hero") {
+            StatusCard(
+                isEnabled = isPermissionEnabled,
+                isPaused = isPaused,
+                isPlayingTest = activePlayingId == "test",
+                latestPayment = latestPayment,
+                speedLabel = speedLabel,
+                volumePct = volumePct,
+                currentLang = currentLang,
+                onOpenSettings = onOpenPermission,
+                onOpenVoiceSettings = onOpenSettingsSheet,
+                onOpenVault = onOpenVault,
+                onTogglePause = onTogglePause,
+                onTestSound = onTestSound,
+                onReplayLatest = { p -> onReplayPayment(p, "hero-${p.id}") }
+            )
+        }
+
+        if (!isBatteryUnrestricted) {
+            item(key = "battery-warn") {
+                Spacer(modifier = Modifier.height(10.dp))
+                BatteryStatusRow(
+                    isUnrestricted = false,
+                    currentLang = currentLang,
+                    onOpenBattery = onOpenBattery
+                )
+            }
+        }
+
+        // --- Recent Payments Header ---
+        item(key = "recent-header") {
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (currentLang == "kn") "ಇತ್ತೀಚಿನ ಪಾವತಿಗಳು" else "Recent Payments",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                if (payments.isNotEmpty()) {
+                    TextButton(onClick = { showClearDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Clear history",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (currentLang == "kn") "ಅಳಿಸಿ" else "Clear",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        if (payments.isNotEmpty()) {
+            item(key = "history-search") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = "Search sender, amount, or app…",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .bouncyClick(pressedScale = 0.85f) { searchQuery = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
+            item(key = "date-chips") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dateFilterOptions.forEach { label ->
+                        val selected = selectedDateFilter == label
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.bouncyClick(pressedScale = 0.93f) { selectedDateFilter = label }
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    appFilterOptions.filter { it != "All" }.forEach { app ->
+                        val selected = selectedAppFilter == app
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface,
+                            border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.bouncyClick(pressedScale = 0.93f) {
+                                selectedAppFilter = if (selected) "All" else app
+                            }
+                        ) {
+                            Text(
+                                text = app,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+        }
+
+        if (filteredPayments.isEmpty()) {
+            item(key = "empty") {
+                Spacer(modifier = Modifier.height(4.dp))
+                EmptyPaymentsCard(currentLang = currentLang)
+            }
+        } else {
+            items(
+                items = filteredPayments,
+                key = { it.id }
+            ) { payment ->
+                val playId = "row-${payment.id}"
+                PaymentCard(
+                    payment = payment,
+                    isPlaying = activePlayingId == playId,
+                    onClick = { selectedPayment = it },
+                    onListenAgain = { p -> onReplayPayment(p, playId) }
+                )
+            }
+        }
+    }
+
+    selectedPayment?.let { payment ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val (badgeColor, badgeLetter) = remember(payment.appName) { appBadgeStyle(payment.appName) }
+        val fullDate = remember(payment.timestamp) {
+            SimpleDateFormat("dd MMM yyyy, h:mm:ss a", Locale.getDefault()).format(Date(payment.timestamp))
+        }
+        val sheetPlayId = "sheet-${payment.id}"
+
+        ModalBottomSheet(
+            onDismissRequest = { selectedPayment = null },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(badgeColor, badgeColor.copy(alpha = 0.7f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeLetter,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "+${payment.amount}",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = if (isSystemInDarkTheme()) SuccessGreenDark else SuccessGreen
+                )
+
+                Text(
+                    text = payment.senderName?.takeIf { it.isNotBlank() } ?: payment.appName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Spacer(modifier = Modifier.height(14.dp))
+
+                DetailRow(label = "App", value = payment.appName)
+                DetailRow(label = "Date & Time", value = fullDate)
+                DetailRow(label = "Alert Text", value = payment.rawMessage)
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val id = payment.id
+                            selectedPayment = null
+                            scope.launch(Dispatchers.IO) {
+                                db.paymentDao().deleteById(id)
+                                BolPayWidgetProvider.refreshAll(context)
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.4f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRed)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (currentLang == "kn") "ಅಳಿಸಿ" else "Delete")
+                    }
+
+                    Button(
+                        onClick = { onReplayPayment(payment, sheetPlayId) },
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (currentLang == "kn") "ಮತ್ತೆ ಕೇಳಿ" else "Replay Alert")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = if (currentLang == "kn") "ಇತಿಹಾಸ ಅಳಿಸಬೇಕೇ?" else "Clear payment history?",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = if (currentLang == "kn") {
+                        "ಇದು ಈ ಫೋನಿನಲ್ಲಿ ಉಳಿಸಿದ ಎಲ್ಲಾ ಪಾವತಿ ದಾಖಲೆಗಳನ್ನು ಅಳಿಸುತ್ತದೆ."
+                    } else {
+                        "This removes all locally saved payment logs from this device."
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearDialog = false
+                        selectedAppFilter = "All"
+                        scope.launch(Dispatchers.IO) {
+                            db.paymentDao().deleteAll()
+                            BolPayWidgetProvider.refreshAll(context)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AlertRed),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (currentLang == "kn") "ಅಳಿಸಿ" else "Clear All")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text(if (currentLang == "kn") "ರದ್ದುಮಾಡಿ" else "Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsScreenContent(
+    currentLang: String,
+    paletteId: String,
+    appearanceMode: String,
+    phraseTemplate: String,
+    speechRate: Float,
+    preferHdVoice: Boolean,
+    selectedVoiceName: String,
+    availableVoices: List<VoiceOption>,
+    chimeEnabled: Boolean,
+    chimeSound: String,
+    customChimeName: String,
+    loudBoost: Boolean,
+    thresholdEnabled: Boolean,
+    maxAmount: String,
+    isBatteryUnrestricted: Boolean,
+    isPlayingTest: Boolean,
+    onBack: () -> Unit,
+    onSelectPalette: (String) -> Unit,
+    onSelectAppearance: (String) -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onSelectTemplate: (String) -> Unit,
+    onSelectSpeed: (Float) -> Unit,
+    onToggleHdVoice: (Boolean) -> Unit,
+    onSelectVoice: (String) -> Unit,
+    onPreviewVoice: (String) -> Unit,
+    onToggleChime: (Boolean) -> Unit,
+    onSelectDefaultChime: () -> Unit,
+    onUseCustomChime: () -> Unit,
+    onPickCustomChime: () -> Unit,
+    onRemoveCustomChime: () -> Unit,
+    onToggleLoudBoost: (Boolean) -> Unit,
+    onToggleThreshold: (Boolean) -> Unit,
+    onSelectAmount: (String) -> Unit,
+    onOpenTtsSettings: () -> Unit,
+    onOpenBattery: () -> Unit,
+    onTestVoice: () -> Unit
+) {
+    val context = LocalContext.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 32.dp)
+    ) {
+        item(key = "settings-header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .bouncyClick(pressedScale = 0.88f, onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Text(
+                    text = if (currentLang == "kn") "ಧ್ವನಿ ಮತ್ತು ಸೆಟ್ಟಿಂಗ್‌ಗಳು" else "Voice & Settings",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Surface(
+                    modifier = Modifier.bouncyClick(pressedScale = 0.92f, onClick = onTestVoice),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isPlayingTest) {
+                            SoundWaveBars(color = MaterialTheme.colorScheme.onPrimary, barHeight = 14.dp)
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (currentLang == "kn") "ಪರೀಕ್ಷೆ" else "Preview",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "theme-card") {
+            ThemeSettingsCard(
+                paletteId = paletteId,
+                appearanceMode = appearanceMode,
+                onSelectPalette = onSelectPalette,
+                onSelectAppearance = onSelectAppearance
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        item(key = "voice-card") {
+            VoiceSettingsCard(
+                currentLang = currentLang,
+                phraseTemplate = phraseTemplate,
+                speechRate = speechRate,
+                preferHdVoice = preferHdVoice,
+                selectedVoiceName = selectedVoiceName,
+                availableVoices = availableVoices,
+                chimeEnabled = chimeEnabled,
+                chimeSound = chimeSound,
+                customChimeName = customChimeName,
+                onSelectLanguage = onSelectLanguage,
+                onSelectTemplate = onSelectTemplate,
+                onSelectSpeed = onSelectSpeed,
+                onToggleHdVoice = onToggleHdVoice,
+                onSelectVoice = onSelectVoice,
+                onPreviewVoice = onPreviewVoice,
+                onToggleChime = onToggleChime,
+                onSelectDefaultChime = onSelectDefaultChime,
+                onUseCustomChime = onUseCustomChime,
+                onPickCustomChime = onPickCustomChime,
+                onRemoveCustomChime = onRemoveCustomChime,
+                onOpenTtsSettings = onOpenTtsSettings
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        item(key = "limit-card") {
+            AmountLimitCard(
+                thresholdEnabled = thresholdEnabled,
+                maxAmount = maxAmount,
+                currentLang = currentLang,
+                onToggle = onToggleThreshold,
+                onSelectAmount = onSelectAmount
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        item(key = "volume-card") {
+            VolumeSlider(
+                context = context,
+                currentLang = currentLang,
+                loudBoost = loudBoost,
+                onToggleLoudBoost = onToggleLoudBoost
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        item(key = "battery-card") {
+            BatteryStatusRow(
+                isUnrestricted = isBatteryUnrestricted,
+                currentLang = currentLang,
+                onOpenBattery = onOpenBattery
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+@Composable
+private fun BatteryStatusRow(
+    isUnrestricted: Boolean,
+    currentLang: String,
+    onOpenBattery: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val bg = when {
+        isUnrestricted && isDark -> SuccessGreen.copy(alpha = 0.14f)
+        isUnrestricted -> SuccessGreenBg.copy(alpha = 0.7f)
+        isDark -> WarningAmber.copy(alpha = 0.16f)
+        else -> WarningAmberBg
+    }
+    val iconColor = if (isUnrestricted) SuccessGreen else WarningAmber
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        border = BorderStroke(1.dp, iconColor.copy(alpha = 0.25f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isUnrestricted) Icons.Rounded.CheckCircle else Icons.Rounded.BatteryAlert,
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isUnrestricted) {
+                        if (currentLang == "kn") "ಬ್ಯಾಟರಿ ಅಪ್ರತಿಬಂಧಕವಾಗಿದೆ" else "Battery unrestricted"
+                    } else {
+                        if (currentLang == "kn") "ಬ್ಯಾಟರಿ ಸೆಟ್ಟಿಂಗ್ ಬದಲಿಸಿ" else "Keep running in background"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (isUnrestricted) {
+                        if (currentLang == "kn") "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಸೇವೆ ಸುರಕ್ಷಿತವಾಗಿದೆ"
+                        else "Protected from Android battery saver"
+                    } else {
+                        if (currentLang == "kn") "ಸೇವೆ ನಿಲ್ಲುವುದನ್ನು ತಡೆಯಲು Unrestricted ಆರಿಸಿ"
+                        else "Set battery usage to Unrestricted"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!isUnrestricted) {
+                TextButton(onClick = onOpenBattery) {
+                    Text(
+                        text = if (currentLang == "kn") "ಸೆಟ್ ಮಾಡಿ" else "Fix",
+                        fontWeight = FontWeight.Bold,
+                        color = WarningAmber
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyPaymentsCard(currentLang: String) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = if (currentLang == "kn") "ಇನ್ನೂ ಯಾವುದೇ ಪಾವತಿಗಳಿಲ್ಲ" else "No payments yet",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (currentLang == "kn") {
+                    "PhonePe, GPay ಅಥವಾ Paytm ನಿಂದ ಹಣ ಬಂದಾಗ ಇಲ್ಲಿ ತೋರಿಸುತ್ತದೆ."
+                } else {
+                    "Incoming alerts from PhonePe, Google Pay, Paytm and bank apps will appear here automatically."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+private fun isNotificationAccessEnabled(context: Context): Boolean {
+    val flat = Settings.Secure.getString(
+        context.contentResolver,
+        "enabled_notification_listeners"
+    )
+    return flat?.contains(context.packageName) == true
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}

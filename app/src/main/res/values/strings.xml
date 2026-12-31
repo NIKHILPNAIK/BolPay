@@ -1,0 +1,60 @@
+<resources>
+    <!-- App name -->
+    <string name="app_name">BolPay</string>
+    <string name="widget_description">Shows latest payment and quick Mute/Resume toggle</string>
+
+    <!-- Home screen labels -->
+    <string name="language_label">Language / ಭಾಷೆ:</string>
+    <string name="english">English</string>
+    <string name="kannada">ಕನ್ನಡ</string>
+
+    <!-- Permission status -->
+    <string name="voice_alert_on">Voice Alert is ON</string>
+    <string name="voice_alert_on_kn">ಧ್ವನಿ ಅಲರ್ಟ್ ಆನ್ ಇದೆ</string>
+    <string name="turn_on_permission">Turn ON Permission</string>
+    <string name="turn_on_permission_kn">ಅನುಮತಿ ನೀಡಿ</string>
+    <string name="permission_granted">Permission Already Granted</string>
+    <string name="grant_notification_access">Grant Notification Access</string>
+
+    <!-- Amount limit -->
+    <string name="announce_up_to">Announce only up to ₹%s</string>
+    <string name="large_payments_silent">Large payments stay silent</string>
+    <string name="all_payments_announced">All payments announced</string>
+    <string name="change_limit">Change Limit</string>
+
+    <!-- Test sound -->
+    <string name="test_sound">Test Sound</string>
+    <string name="test_sound_kn">ಧ್ವನಿ ಪರೀಕ್ಷಿಸಿ</string>
+
+    <!-- Volume -->
+    <string name="volume_label">Volume / ಧ್ವನಿ</string>
+    <string name="volume_min">Min</string>
+    <string name="volume_max">Max</string>
+
+    <!-- Battery tip -->
+    <string name="battery_title">Set Battery to Unrestricted</string>
+    <string name="battery_subtitle">Prevents Android from killing the announcement service</string>
+    <string name="battery_button">Set Unrestricted</string>
+
+    <!-- Recent payments -->
+    <string name="recent_payments">Recent Payments</string>
+    <string name="recent_payments_kn">ಹಿಂದಿನ ಪಾವತಿಗಳು</string>
+    <string name="today_total">Today\'s Total: ₹%s</string>
+    <string name="today_total_kn">ಇಂದಿನ ಒಟ್ಟು: ₹%s</string>
+    <string name="no_payments">No payments yet</string>
+    <string name="no_payments_kn">ಇನ್ನೂ ಯಾವುದೇ ಪಾವತಿಗಳಿಲ್ಲ</string>
+    <string name="listen_again">Listen Again</string>
+    <string name="listen_again_kn">ಮತ್ತೆ ಕೇಳಿ</string>
+
+    <!-- Permission dialog -->
+    <string name="permission_needed">Permission Needed</string>
+    <string name="permission_message">BolPay needs Notification Access to read payment alerts from PhonePe, Google Pay, and Paytm.</string>
+    <string name="permission_steps">Steps:\n1. Open Settings\n2. Apps → Special app access → Notification access\n3. Turn ON \"BolPay\"</string>
+    <string name="permission_battery">Also set Battery usage to Unrestricted so Android doesn\'t stop the service.</string>
+    <string name="open_settings">Open Settings</string>
+    <string name="maybe_later">Maybe Later</string>
+
+    <!-- TTS phrases (used in code, but referenced here for translation) -->
+    <string name="tts_received">Received ₹%1$s on %2$s</string>
+    <string name="tts_received_kn">%s ರೂಪಾಯಿ ಬಂದಿದೆ</string>
+</resources>

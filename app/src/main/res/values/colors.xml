@@ -1,0 +1,7 @@
+<resources>
+    <color name="success_green">#FF0F5C47</color>
+    <color name="alert_red">#FFB91C1C</color>
+    <color name="chip_background">#FFEDE8DE</color>
+    <color name="primary">#FF0F5C47</color>
+    <color name="surface_bg">#FFF6F3EC</color>
+</resources>
