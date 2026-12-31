@@ -23,11 +23,11 @@ Instant spoken alerts for incoming payments from PhonePe, Google Pay, Paytm, BHI
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screenshot-home.png" alt="BolPay Home Screen" width="260" />
+  <img src="assets/screenshot-home.png" alt="BolPay Pop Light Home" width="260" />
   &nbsp;&nbsp;&nbsp;
-  <img src="assets/screenshot-settings.png" alt="BolPay Theme and Settings" width="260" />
+  <img src="assets/screenshot-settings.png" alt="BolPay Pop Theme and Settings" width="260" />
   &nbsp;&nbsp;&nbsp;
-  <img src="assets/screenshot-voice.png" alt="BolPay Voice and Chime Controls" width="260" />
+  <img src="assets/screenshot-voice.png" alt="BolPay Mono Dark Compact View" width="260" />
 </p>
 
 ---
@@ -41,12 +41,14 @@ Most physical soundboxes charge monthly rentals, and many announcer apps leak no
 - **Smart Cross-App Deduplication** — prevents double/triple announcements when PhonePe, Google Pay, Paytm, and Bank SMS all fire for the same payment within 15 seconds (25 seconds for SMS), while still catching distinct rapid payments on the same app.
 - **6 Indian Languages & 4 Announcement Styles** — speaks naturally in **English**, **ಕನ್ನಡ**, **हिन्दी**, **தமிழ்**, **తెలుగు**, and **മലയാളം** with phonetic app names (`Phone Pay`, `Pay T M`, `Bheem`, etc.) and proper singular/plural rupee & paisa wording. Choose from **Short**, **Classic**, **Personal**, or **Business** templates with a live preview quote.
 - **HD Neural Voice Picker + Temporary Loud Boost (`+9 dB`)** — automatically selects Google's clearest installed neural voice (with offline fallback), lets you preview and pick individual voices, adjust speed (`Slow / Normal / Fast`), and temporarily boost media volume to max + `LoudnessEnhancer` gain during alerts before restoring your previous volume.
-- **Custom Opening Chime (max 2s)** — keep the built-in default chime or upload your own short audio clip (strictly validated ≤ 2 seconds via `MediaMetadataRetriever`).
+- **Custom & Per-App Opening Chimes (max 2s)** — keep the built-in default chime, upload your own short clip, or assign distinct chimes for **PhonePe**, **Google Pay**, and **Paytm** (validated ≤ 2 seconds via `MediaMetadataRetriever`).
 - **3 Home Screen Widgets + Quick Settings Tile** — choose from the **2×1 Pill**, **4×1 Latest**, or **4×2 Recent 3** privacy-first widgets (never exposing daily totals), plus a swipe-down **BolPay Quick Settings Tile** to Mute/Resume from any screen.
 - **Quiet Hours Schedule** — auto-mute spoken alerts overnight (e.g., `10:30 PM → 7:00 AM`) while still logging every incoming payment silently.
 - **Encrypted Local Backup & Restore (AES-256-GCM)** — export and restore your full payment history and preferences as a passphrase-locked `.bolpay` file when switching phones.
 - **Manual In-App Update Checker** — checks GitHub Releases **only** when you explicitly tap *Check for Updates* in Settings (zero background network traffic).
-- **4 Live Themes + Reduce Animations** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Pop** (bold Neo-Brutalist golden-yellow with crisp ink borders & hard offset shadows) palettes in **Auto / Light / Dark** mode. **Reduce Animations** is enabled by default for instant, battery-friendly performance on low-end phones — turn it off in **Voice & Settings** for full spring bounces, cross-fades, and live equalizer bars.
+- **4 Live Themes + Material You + Compact Density** — switch instantly between **Ocean**, **Violet**, **Mono**, and **Pop** (golden micro-dot hero, `2dp` ink borders & hard offset shadows), or enable **Material You** wallpaper colors on Android 12+. Includes **Compact Payment List** for dense shop views and **Reduce Animations** (ON by default).
+- **Missed-Alert Call Queue** — payments arriving during phone calls are saved immediately and queued silently, then announced automatically after your call ends (or via the Home tap-to-hear banner).
+- **Auto-Clean Old History & Local Debugger** — optionally auto-delete records older than `30`, `90`, or `180` days, and inspect a collapsible local-only log of the last 20 notification decisions (*Announced*, *Queued*, *Skipped*, *Ignored*) with 1-tap copy.
 - **History Search & Filters** — instant search across sender name, amount, app, or raw alert text, paired with `All`, `Today`, `Yesterday`, `7 Days`, and per-app filter chips.
 
 ---

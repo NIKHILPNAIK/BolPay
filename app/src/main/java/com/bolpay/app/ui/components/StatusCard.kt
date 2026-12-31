@@ -40,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -133,6 +135,28 @@ fun StatusCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (isPop) {
+                            val dotTint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)
+                            Modifier.drawBehind {
+                                val step = 14.dp.toPx()
+                                val radius = 1.4.dp.toPx()
+                                var y = step / 2f
+                                while (y < size.height) {
+                                    var x = step / 2f
+                                    while (x < size.width) {
+                                        drawCircle(
+                                            color = dotTint,
+                                            radius = radius,
+                                            center = Offset(x, y)
+                                        )
+                                        x += step
+                                    }
+                                    y += step
+                                }
+                            }
+                        } else Modifier
+                    )
                     .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Row(

@@ -49,6 +49,9 @@ interface PaymentDao {
     @Query("DELETE FROM payments WHERE id = :id")
     suspend fun deleteById(id: Int)
 
+    @Query("DELETE FROM payments WHERE timestamp < :cutoffMillis")
+    suspend fun deleteOlderThan(cutoffMillis: Long): Int
+
     @Query("DELETE FROM payments")
     suspend fun deleteAll()
 }

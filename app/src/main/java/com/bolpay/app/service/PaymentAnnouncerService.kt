@@ -25,8 +25,11 @@ import com.bolpay.app.data.local.AppDatabase
 import com.bolpay.app.data.local.PaymentEntity
 import com.bolpay.app.data.prefs.AppPrefsKeys
 import com.bolpay.app.data.prefs.dataStore
+import com.bolpay.app.utils.CallQueueStore
 import com.bolpay.app.utils.ChimeManager
+import com.bolpay.app.utils.DebugLogStore
 import com.bolpay.app.utils.DuplicateFilter
+import com.bolpay.app.utils.QueuedPaymentAlert
 import com.bolpay.app.utils.QuietHours
 import com.bolpay.app.utils.SpeechFormatter
 import com.bolpay.app.utils.TtsVoiceSelector
@@ -74,8 +77,13 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
     @Volatile private var quietHoursEnabled = false
     @Volatile private var quietHoursStartMin = 22 * 60 + 30
     @Volatile private var quietHoursEndMin = 7 * 60
+    @Volatile private var autoCleanDays = 0
+    @Volatile private var debugLogEnabled = false
+    @Volatile private var perAppChimePaths: Map<String, String> = emptyMap()
     @Volatile private var voiceNameForLang = ""
     @Volatile private var preferHdVoice = true
+    private var appChimePlayer: MediaPlayer? = null
+    private var callQueueWatcherRunning = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingSpeakRunnable: Runnable? = null
@@ -99,7 +107,12 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
         tts = TextToSpeech(applicationContext, this)
         initChimePlayer(useCustom = false, customPath = "")
+        DebugLogStore.ensureLoaded(applicationContext)
+        CallQueueStore.ensureLoaded(applicationContext)
         observePrefs()
+        if (CallQueueStore.queued.value.isNotEmpty()) {
+            scheduleCallQueueDrain()
+        }
     }
 
     private fun initChimePlayer(useCustom: Boolean, customPath: String) {
@@ -163,8 +176,26 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                 quietHoursEnabled = data[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] ?: false
                 quietHoursStartMin = data[AppPrefsKeys.QUIET_HOURS_START_MIN_KEY] ?: (22 * 60 + 30)
                 quietHoursEndMin = data[AppPrefsKeys.QUIET_HOURS_END_MIN_KEY] ?: (7 * 60)
+                val newAutoClean = data[AppPrefsKeys.AUTO_CLEAN_DAYS_KEY] ?: 0
+                val cleanChanged = newAutoClean != autoCleanDays
+                autoCleanDays = newAutoClean
+                debugLogEnabled = data[AppPrefsKeys.DEBUG_LOG_ENABLED_KEY] ?: false
+                perAppChimePaths = ChimeManager.supportedAppChimes.mapNotNull { (key, _) ->
+                    val p = data[stringPreferencesKey("${AppPrefsKeys.APP_CHIME_PATH_PREFIX}$key")].orEmpty()
+                    if (p.isNotBlank()) key to p else null
+                }.toMap()
                 voiceNameForLang = newVoice
                 preferHdVoice = newPreferHd
+
+                if (cleanChanged && newAutoClean > 0) {
+                    val cutoff = System.currentTimeMillis() - (newAutoClean.toLong() * 86_400_000L)
+                    runCatching {
+                        val removed = db.paymentDao().deleteOlderThan(cutoff)
+                        if (removed > 0) {
+                            Log.i(TAG, "Auto-cleaned $removed payments older than $newAutoClean days")
+                        }
+                    }
+                }
 
                 Log.i(
                     TAG,
@@ -258,6 +289,10 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                 is ParseResult.Success -> result.payment
                 is ParseResult.Ignored -> {
                     Log.i(TAG, "Ignored $packageName: ${result.reason}")
+                    if (debugLogEnabled) {
+                        val status = if (result.reason.contains("duplicate", ignoreCase = true)) "SKIPPED_DUP" else "IGNORED"
+                        DebugLogStore.record(applicationContext, packageName.substringAfterLast('.'), status, result.reason)
+                    }
                     continue
                 }
             }
@@ -269,6 +304,9 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
             if (announcementsPaused) {
                 Log.i(TAG, "Saved silently (announcements paused): ${parsed.amount}")
+                if (debugLogEnabled) {
+                    DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_PAUSED", "${parsed.amount} (muted)")
+                }
                 continue
             }
 
@@ -278,6 +316,9 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                     "Saved silently (quiet hours ${QuietHours.formatMinutes(quietHoursStartMin)}-" +
                         "${QuietHours.formatMinutes(quietHoursEndMin)}): ${parsed.amount}"
                 )
+                if (debugLogEnabled) {
+                    DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_QUIET", "${parsed.amount} (quiet hours)")
+                }
                 continue
             }
 
@@ -291,10 +332,35 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                 val limit = maxAnnounceAmount.toDoubleOrNull() ?: 2000.0
                 if (amountValue > limit) {
                     Log.i(TAG, "Saved silently (above limit): ${parsed.amount} > ₹$maxAnnounceAmount")
+                    if (debugLogEnabled) {
+                        DebugLogStore.record(applicationContext, parsed.appName, "SKIPPED_LIMIT", "${parsed.amount} > ₹$maxAnnounceAmount")
+                    }
                     continue
                 }
             }
 
+            if (isPhoneCallActive()) {
+                Log.i(TAG, "Phone call active — queued alert: ${parsed.amount} on ${parsed.appName}")
+                CallQueueStore.enqueue(
+                    applicationContext,
+                    QueuedPaymentAlert(
+                        amount = parsed.amount,
+                        appName = parsed.appName,
+                        senderName = parsed.senderName,
+                        timestamp = System.currentTimeMillis()
+                    )
+                )
+                if (debugLogEnabled) {
+                    DebugLogStore.record(applicationContext, parsed.appName, "QUEUED_CALL", "${parsed.amount} (active call)")
+                }
+                scheduleCallQueueDrain()
+                continue
+            }
+
+            if (debugLogEnabled) {
+                val who = parsed.senderName?.takeIf { it.isNotBlank() } ?: "unknown"
+                DebugLogStore.record(applicationContext, parsed.appName, "ANNOUNCED", "${parsed.amount} from $who")
+            }
             announce(parsed)
         }
     }
@@ -387,6 +453,48 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         return listOf(ExtractedNotification(texts = clean, sender = null, eventId = null))
     }
 
+    private fun isPhoneCallActive(): Boolean {
+        val mode = audioManager.mode
+        return mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE
+    }
+
+    private fun scheduleCallQueueDrain() {
+        if (callQueueWatcherRunning) return
+        callQueueWatcherRunning = true
+        mainHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (CallQueueStore.queued.value.isEmpty()) {
+                    callQueueWatcherRunning = false
+                    return
+                }
+                if (isPhoneCallActive()) {
+                    mainHandler.postDelayed(this, 3_000L)
+                    return
+                }
+                callQueueWatcherRunning = false
+                val pending = CallQueueStore.drainAll(applicationContext)
+                if (pending.isNotEmpty()) {
+                    Log.i(TAG, "Call ended — announcing ${pending.size} queued payment(s)")
+                    pending.forEachIndexed { idx, alert ->
+                        mainHandler.postDelayed({
+                            announce(
+                                ParsedPayment(
+                                    amount = alert.amount,
+                                    senderName = alert.senderName,
+                                    appName = alert.appName,
+                                    isCredit = true,
+                                    rawMessage = ""
+                                )
+                            )
+                        }, idx * 3_500L)
+                    }
+                }
+            }
+        }, 3_000L)
+    }
+
     private fun announce(parsed: ParsedPayment) {
         val phrase = SpeechFormatter.buildAnnouncementPhrase(
             rawAmount = parsed.amount,
@@ -400,8 +508,12 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         cancelPendingSpeak()
         applyLoudBoostIfEnabled()
 
-        if (chimeEnabled && chimePlayer != null) {
-            playChimeThenSpeak(phrase)
+        val appKey = ChimeManager.appKeyFor(parsed.appName)
+        val appCustomPath = appKey?.let { perAppChimePaths[it] }.orEmpty()
+        if (chimeEnabled && appCustomPath.isNotBlank()) {
+            playChimeThenSpeak(phrase, customOverridePath = appCustomPath)
+        } else if (chimeEnabled && chimePlayer != null) {
+            playChimeThenSpeak(phrase, customOverridePath = null)
         } else {
             triggerSpeak(phrase)
         }
@@ -455,7 +567,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         }
     }
 
-    private fun playChimeThenSpeak(phrase: String) {
+    private fun playChimeThenSpeak(phrase: String, customOverridePath: String?) {
         var spoke = false
         val speakOnce = {
             if (!spoke) {
@@ -466,7 +578,13 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         }
 
         try {
-            val player = chimePlayer ?: run {
+            val player = if (!customOverridePath.isNullOrBlank()) {
+                runCatching { appChimePlayer?.release() }
+                appChimePlayer = ChimeManager.createPlayer(applicationContext, useCustom = true, customPath = customOverridePath)
+                appChimePlayer ?: chimePlayer
+            } else {
+                chimePlayer
+            } ?: run {
                 speakOnce()
                 return
             }
@@ -592,6 +710,11 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         } catch (_: Exception) {
         }
         chimePlayer = null
+        try {
+            appChimePlayer?.release()
+        } catch (_: Exception) {
+        }
+        appChimePlayer = null
         releaseAudioFocus()
     }
 

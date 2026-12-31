@@ -1,5 +1,6 @@
 package com.bolpay.app.ui.components
 
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.ViewStream
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,13 +50,18 @@ import com.bolpay.app.ui.theme.popCardShadow
 fun ThemeSettingsCard(
     paletteId: String,
     appearanceMode: String,
+    useDynamicColor: Boolean,
+    compactDensity: Boolean,
     reduceAnimations: Boolean,
     onSelectPalette: (String) -> Unit,
     onSelectAppearance: (String) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
+    onToggleCompactDensity: (Boolean) -> Unit,
     onToggleReduceAnimations: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val modes = listOf("system" to "Auto", "light" to "Light", "dark" to "Dark")
+    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     Surface(
         modifier = modifier
@@ -103,7 +111,7 @@ fun ThemeSettingsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BolPayPalette.entries.forEach { pal ->
-                    val selected = pal.id == paletteId
+                    val selected = !useDynamicColor && pal.id == paletteId
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -111,7 +119,10 @@ fun ThemeSettingsCard(
                         border = if (selected) BorderStroke(1.5.dp, pal.swatch) else null,
                         modifier = Modifier
                             .weight(1f)
-                            .bouncyClick(pressedScale = 0.93f) { onSelectPalette(pal.id) }
+                            .bouncyClick(pressedScale = 0.93f) {
+                                if (useDynamicColor) onToggleDynamicColor(false)
+                                onSelectPalette(pal.id)
+                            }
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 10.dp),
@@ -183,53 +194,94 @@ fun ThemeSettingsCard(
                 }
             }
 
+            if (supportsDynamic) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outline
+                )
+                ThemeToggleRow(
+                    icon = Icons.Rounded.Wallpaper,
+                    title = "Material You",
+                    subtitle = "Match colors from your phone wallpaper",
+                    checked = useDynamicColor,
+                    onCheckedChange = onToggleDynamicColor
+                )
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 12.dp),
                 color = MaterialTheme.colorScheme.outline
             )
+            ThemeToggleRow(
+                icon = Icons.Rounded.ViewStream,
+                title = "Compact Payment List",
+                subtitle = "Tighter rows to see more payments at once",
+                checked = compactDensity,
+                onCheckedChange = onToggleCompactDensity
+            )
 
-            // Reduce Animations toggle for low-end devices & battery savings
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Animation,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Reduce Animations",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Simpler instant transitions for low-end phones",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Switch(
-                    checked = reduceAnimations,
-                    onCheckedChange = onToggleReduceAnimations,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-            }
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outline
+            )
+            ThemeToggleRow(
+                icon = Icons.Rounded.Animation,
+                title = "Reduce Animations",
+                subtitle = "Simpler instant transitions for low-end phones",
+                checked = reduceAnimations,
+                onCheckedChange = onToggleReduceAnimations
+            )
         }
+    }
+}
+
+@Composable
+private fun ThemeToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary
+            )
+        )
     }
 }

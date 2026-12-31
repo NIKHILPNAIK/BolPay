@@ -60,6 +60,7 @@ import java.util.Locale
 fun PaymentCard(
     payment: PaymentEntity,
     isPlaying: Boolean,
+    compact: Boolean = false,
     onClick: (PaymentEntity) -> Unit,
     onListenAgain: (PaymentEntity) -> Unit,
     modifier: Modifier = Modifier
@@ -79,110 +80,128 @@ fun PaymentCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .popCardShadow(cornerRadius = 18.dp, offset = 3.dp)
+            .padding(horizontal = 16.dp, vertical = if (compact) 2.5.dp else 4.dp)
+            .popCardShadow(cornerRadius = if (compact) 14.dp else 18.dp, offset = 3.dp)
             .bouncyClick(pressedScale = 0.98f, haptic = false) { onClick(payment) },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
         color = MaterialTheme.colorScheme.surface,
         border = bolPayCardBorder()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = if (compact) 7.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Gradient squircle monogram + corner app badge
-            Box(modifier = Modifier.size(46.dp)) {
+            if (compact) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    appColor.copy(alpha = 0.88f),
-                                    appColor.copy(alpha = 0.62f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initials,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        letterSpacing = 0.5.sp
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .align(Alignment.BottomEnd)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                        .background(appColor, CircleShape),
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(appColor.copy(alpha = 0.88f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = appGlyph,
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White
                     )
                 }
+            } else {
+                // Gradient squircle monogram + corner app badge
+                Box(modifier = Modifier.size(46.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        appColor.copy(alpha = 0.88f),
+                                        appColor.copy(alpha = 0.62f)
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = initials,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .align(Alignment.BottomEnd)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                            .background(appColor, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = appGlyph,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(if (compact) 9.dp else 12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = displayTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = if (compact) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                    else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${payment.appName} • $dateLabel",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
 
             Text(
                 text = "+${payment.amount}",
-                fontSize = 17.sp,
+                fontSize = if (compact) 14.sp else 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isSystemInDarkTheme()) SuccessGreenDark else SuccessGreen,
                 maxLines = 1
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
 
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(if (compact) 28.dp else 36.dp)
                     .clip(CircleShape)
                     .background(replayBg)
                     .bouncyClick(pressedScale = 0.85f) { onListenAgain(payment) },
                 contentAlignment = Alignment.Center
             ) {
                 if (isPlaying) {
-                    SoundWaveBars(color = MaterialTheme.colorScheme.onPrimary, barHeight = 14.dp)
+                    SoundWaveBars(color = MaterialTheme.colorScheme.onPrimary, barHeight = if (compact) 11.dp else 14.dp)
                 } else {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = "Replay announcement",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(if (compact) 14.dp else 18.dp)
                     )
                 }
             }

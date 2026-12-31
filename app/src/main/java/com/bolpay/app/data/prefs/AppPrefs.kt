@@ -36,6 +36,12 @@ object AppPrefsKeys {
     val QUIET_HOURS_ENABLED_KEY = booleanPreferencesKey("quiet_hours_enabled")
     val QUIET_HOURS_START_MIN_KEY = intPreferencesKey("quiet_hours_start_min") // minutes since midnight
     val QUIET_HOURS_END_MIN_KEY = intPreferencesKey("quiet_hours_end_min")
+    val USE_DYNAMIC_COLOR_KEY = booleanPreferencesKey("use_dynamic_color") // Material You (Android 12+)
+    val COMPACT_DENSITY_KEY = booleanPreferencesKey("compact_density") // tighter payment list rows
+    val AUTO_CLEAN_DAYS_KEY = intPreferencesKey("auto_clean_days") // 0 = off | 30 | 90 | 180
+    val DEBUG_LOG_ENABLED_KEY = booleanPreferencesKey("debug_log_enabled") // local-only notification debugger
+    const val APP_CHIME_PATH_PREFIX = "custom_chime_path_"
+    const val APP_CHIME_NAME_PREFIX = "custom_chime_name_"
 }
 
 // ---------- Write helpers ----------
@@ -111,6 +117,30 @@ suspend fun Context.saveQuietHours(enabled: Boolean, startMin: Int, endMin: Int)
 suspend fun Context.saveQuietHoursEnabled(enabled: Boolean) =
     dataStore.edit { it[AppPrefsKeys.QUIET_HOURS_ENABLED_KEY] = enabled }
 
+suspend fun Context.saveUseDynamicColor(enabled: Boolean) =
+    dataStore.edit { it[AppPrefsKeys.USE_DYNAMIC_COLOR_KEY] = enabled }
+
+suspend fun Context.saveCompactDensity(compact: Boolean) =
+    dataStore.edit { it[AppPrefsKeys.COMPACT_DENSITY_KEY] = compact }
+
+suspend fun Context.saveAutoCleanDays(days: Int) =
+    dataStore.edit { it[AppPrefsKeys.AUTO_CLEAN_DAYS_KEY] = days }
+
+suspend fun Context.saveDebugLogEnabled(enabled: Boolean) =
+    dataStore.edit { it[AppPrefsKeys.DEBUG_LOG_ENABLED_KEY] = enabled }
+
+suspend fun Context.saveAppChime(appKey: String, path: String, displayName: String) =
+    dataStore.edit {
+        it[stringPreferencesKey("${AppPrefsKeys.APP_CHIME_PATH_PREFIX}$appKey")] = path
+        it[stringPreferencesKey("${AppPrefsKeys.APP_CHIME_NAME_PREFIX}$appKey")] = displayName
+    }
+
+suspend fun Context.clearAppChime(appKey: String) =
+    dataStore.edit {
+        it.remove(stringPreferencesKey("${AppPrefsKeys.APP_CHIME_PATH_PREFIX}$appKey"))
+        it.remove(stringPreferencesKey("${AppPrefsKeys.APP_CHIME_NAME_PREFIX}$appKey"))
+    }
+
 // ---------- Read helpers ----------
 
 val Context.language: Flow<String>
@@ -174,3 +204,25 @@ val Context.quietHoursStartMin: Flow<Int>
 
 val Context.quietHoursEndMin: Flow<Int>
     get() = dataStore.data.map { it[AppPrefsKeys.QUIET_HOURS_END_MIN_KEY] ?: (7 * 60) }.distinctUntilChanged()
+
+val Context.useDynamicColor: Flow<Boolean>
+    get() = dataStore.data.map { it[AppPrefsKeys.USE_DYNAMIC_COLOR_KEY] ?: false }.distinctUntilChanged()
+
+val Context.compactDensity: Flow<Boolean>
+    get() = dataStore.data.map { it[AppPrefsKeys.COMPACT_DENSITY_KEY] ?: false }.distinctUntilChanged()
+
+val Context.autoCleanDays: Flow<Int>
+    get() = dataStore.data.map { it[AppPrefsKeys.AUTO_CLEAN_DAYS_KEY] ?: 0 }.distinctUntilChanged()
+
+val Context.debugLogEnabled: Flow<Boolean>
+    get() = dataStore.data.map { it[AppPrefsKeys.DEBUG_LOG_ENABLED_KEY] ?: false }.distinctUntilChanged()
+
+fun Context.appChimeName(appKey: String): Flow<String> =
+    dataStore.data.map {
+        it[stringPreferencesKey("${AppPrefsKeys.APP_CHIME_NAME_PREFIX}$appKey")] ?: ""
+    }.distinctUntilChanged()
+
+fun Context.appChimePath(appKey: String): Flow<String> =
+    dataStore.data.map {
+        it[stringPreferencesKey("${AppPrefsKeys.APP_CHIME_PATH_PREFIX}$appKey")] ?: ""
+    }.distinctUntilChanged()

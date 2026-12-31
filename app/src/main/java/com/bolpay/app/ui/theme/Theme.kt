@@ -1,6 +1,7 @@
 package com.bolpay.app.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -8,6 +9,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -256,9 +260,11 @@ private fun buildDarkScheme(palette: BolPayPalette): ColorScheme = when (palette
 fun BolPayTheme(
     paletteId: String = "ocean",
     appearanceMode: String = "system",
+    useDynamicColor: Boolean = false,
     reduceAnimations: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (appearanceMode) {
         "light" -> false
@@ -266,7 +272,13 @@ fun BolPayTheme(
         else -> systemDark
     }
     val palette = BolPayPalette.fromId(paletteId)
-    val targetScheme = if (darkTheme) buildDarkScheme(palette) else buildLightScheme(palette)
+    val dynamicActive = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val targetScheme = when {
+        dynamicActive && darkTheme -> dynamicDarkColorScheme(context)
+        dynamicActive -> dynamicLightColorScheme(context)
+        darkTheme -> buildDarkScheme(palette)
+        else -> buildLightScheme(palette)
+    }
 
     // Smooth cross-fade color transitions when switching palettes or Light/Dark mode
     val colorScheme = if (reduceAnimations) {
@@ -309,7 +321,7 @@ fun BolPayTheme(
         }
     }
 
-    val isPop = palette == BolPayPalette.POP
+    val isPop = !dynamicActive && palette == BolPayPalette.POP
     CompositionLocalProvider(
         LocalReduceMotion provides reduceAnimations,
         LocalPopStyle provides isPop

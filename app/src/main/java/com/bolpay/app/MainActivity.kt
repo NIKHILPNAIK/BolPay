@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentActivity
 import com.bolpay.app.data.prefs.appearanceMode
 import com.bolpay.app.data.prefs.reduceAnimations
 import com.bolpay.app.data.prefs.themePalette
+import com.bolpay.app.data.prefs.useDynamicColor
 import com.bolpay.app.ui.screens.HomeUi
 import com.bolpay.app.ui.theme.BolPayTheme
 
@@ -25,11 +26,13 @@ class MainActivity : FragmentActivity() {
         setContent {
             val palette by remember { applicationContext.themePalette }.collectAsState(initial = "ocean")
             val mode by remember { applicationContext.appearanceMode }.collectAsState(initial = "system")
+            val useDynamic by remember { applicationContext.useDynamicColor }.collectAsState(initial = false)
             val reduceAnim by remember { applicationContext.reduceAnimations }.collectAsState(initial = true)
 
             BolPayTheme(
                 paletteId = palette,
                 appearanceMode = mode,
+                useDynamicColor = useDynamic,
                 reduceAnimations = reduceAnim
             ) {
                 HomeUi(

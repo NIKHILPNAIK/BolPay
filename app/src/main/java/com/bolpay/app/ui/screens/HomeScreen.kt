@@ -105,12 +105,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bolpay.app.R
 import com.bolpay.app.data.local.AppDatabase
 import com.bolpay.app.data.local.PaymentEntity
+import com.bolpay.app.data.prefs.appChimeName
+import com.bolpay.app.data.prefs.appChimePath
 import com.bolpay.app.data.prefs.appearanceMode
+import com.bolpay.app.data.prefs.autoCleanDays
 import com.bolpay.app.data.prefs.chimeEnabled
 import com.bolpay.app.data.prefs.chimeSound
+import com.bolpay.app.data.prefs.clearAppChime
 import com.bolpay.app.data.prefs.clearCustomChime
+import com.bolpay.app.data.prefs.compactDensity
 import com.bolpay.app.data.prefs.customChimeName
 import com.bolpay.app.data.prefs.customChimePath
+import com.bolpay.app.data.prefs.debugLogEnabled
 import com.bolpay.app.data.prefs.language
 import com.bolpay.app.data.prefs.loudBoost
 import com.bolpay.app.data.prefs.maxAmount
@@ -120,10 +126,14 @@ import com.bolpay.app.data.prefs.quietHoursEnabled
 import com.bolpay.app.data.prefs.quietHoursEndMin
 import com.bolpay.app.data.prefs.quietHoursStartMin
 import com.bolpay.app.data.prefs.reduceAnimations
+import com.bolpay.app.data.prefs.saveAppChime
 import com.bolpay.app.data.prefs.saveAppearanceMode
+import com.bolpay.app.data.prefs.saveAutoCleanDays
 import com.bolpay.app.data.prefs.saveChimeEnabled
 import com.bolpay.app.data.prefs.saveChimeSound
+import com.bolpay.app.data.prefs.saveCompactDensity
 import com.bolpay.app.data.prefs.saveCustomChime
+import com.bolpay.app.data.prefs.saveDebugLogEnabled
 import com.bolpay.app.data.prefs.saveLanguage
 import com.bolpay.app.data.prefs.saveLoudBoost
 import com.bolpay.app.data.prefs.announcementsPaused
@@ -137,11 +147,13 @@ import com.bolpay.app.data.prefs.saveReduceAnimations
 import com.bolpay.app.data.prefs.saveSpeechRate
 import com.bolpay.app.data.prefs.saveThemePalette
 import com.bolpay.app.data.prefs.saveThresholdEnabled
+import com.bolpay.app.data.prefs.saveUseDynamicColor
 import com.bolpay.app.data.prefs.saveVaultPinHash
 import com.bolpay.app.data.prefs.saveVoiceName
 import com.bolpay.app.data.prefs.speechRate
 import com.bolpay.app.data.prefs.themePalette
 import com.bolpay.app.data.prefs.thresholdEnabled
+import com.bolpay.app.data.prefs.useDynamicColor
 import com.bolpay.app.data.prefs.vaultPinHash
 import com.bolpay.app.data.prefs.voiceNameFor
 import com.bolpay.app.ui.components.AmountLimitCard
@@ -167,12 +179,18 @@ import com.bolpay.app.ui.theme.SuccessGreenBg
 import com.bolpay.app.ui.theme.SuccessGreenDark
 import com.bolpay.app.ui.theme.WarningAmber
 import com.bolpay.app.ui.theme.WarningAmberBg
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
 import com.bolpay.app.service.BolPayTileService
 import com.bolpay.app.utils.BackupManager
+import com.bolpay.app.utils.CallQueueStore
 import com.bolpay.app.utils.ChimeImportResult
 import com.bolpay.app.utils.ChimeManager
 import com.bolpay.app.utils.CsvExporter
+import com.bolpay.app.utils.DebugLogEntry
+import com.bolpay.app.utils.DebugLogStore
+import com.bolpay.app.utils.QueuedPaymentAlert
 import com.bolpay.app.utils.SpeechFormatter
 import com.bolpay.app.utils.TtsVoiceSelector
 import com.bolpay.app.utils.UpdateCheckResult
@@ -225,10 +243,45 @@ fun HomeUi(
     val vaultPinHash by remember(context) { context.vaultPinHash }.collectAsState(initial = "")
     val themePalette by remember(context) { context.themePalette }.collectAsState(initial = "ocean")
     val appearanceMode by remember(context) { context.appearanceMode }.collectAsState(initial = "system")
+    val useDynamicColor by remember(context) { context.useDynamicColor }.collectAsState(initial = false)
+    val compactDensity by remember(context) { context.compactDensity }.collectAsState(initial = false)
     val reduceAnimations by remember(context) { context.reduceAnimations }.collectAsState(initial = true)
+    val autoCleanDays by remember(context) { context.autoCleanDays }.collectAsState(initial = 0)
+    val debugLogEnabled by remember(context) { context.debugLogEnabled }.collectAsState(initial = false)
     val quietHoursEnabled by remember(context) { context.quietHoursEnabled }.collectAsState(initial = false)
     val quietHoursStartMin by remember(context) { context.quietHoursStartMin }.collectAsState(initial = 22 * 60 + 30)
     val quietHoursEndMin by remember(context) { context.quietHoursEndMin }.collectAsState(initial = 7 * 60)
+
+    val phonePeChimeName by remember(context) { context.appChimeName("phonepe") }.collectAsState(initial = "")
+    val gpayChimeName by remember(context) { context.appChimeName("gpay") }.collectAsState(initial = "")
+    val paytmChimeName by remember(context) { context.appChimeName("paytm") }.collectAsState(initial = "")
+    val phonePeChimePath by remember(context) { context.appChimePath("phonepe") }.collectAsState(initial = "")
+    val gpayChimePath by remember(context) { context.appChimePath("gpay") }.collectAsState(initial = "")
+    val paytmChimePath by remember(context) { context.appChimePath("paytm") }.collectAsState(initial = "")
+    val perAppChimeNames = remember(phonePeChimeName, gpayChimeName, paytmChimeName) {
+        mapOf("phonepe" to phonePeChimeName, "gpay" to gpayChimeName, "paytm" to paytmChimeName)
+    }
+    val perAppChimePaths = remember(phonePeChimePath, gpayChimePath, paytmChimePath) {
+        mapOf("phonepe" to phonePeChimePath, "gpay" to gpayChimePath, "paytm" to paytmChimePath)
+    }
+
+    val debugLogs by DebugLogStore.entries.collectAsState()
+    val queuedCallAlerts by CallQueueStore.queued.collectAsState()
+
+    LaunchedEffect(context) {
+        DebugLogStore.ensureLoaded(context)
+        CallQueueStore.ensureLoaded(context)
+    }
+
+    LaunchedEffect(autoCleanDays) {
+        if (autoCleanDays > 0) {
+            val cutoff = System.currentTimeMillis() - (autoCleanDays.toLong() * 86_400_000L)
+            val removed = withContext(Dispatchers.IO) { db.paymentDao().deleteOlderThan(cutoff) }
+            if (removed > 0) {
+                BolPayWidgetProvider.refreshAll(context)
+            }
+        }
+    }
 
     val currentVersion = remember(context) {
         runCatching {
@@ -253,9 +306,10 @@ fun HomeUi(
     var showPinDialog by remember { mutableStateOf(false) }
     var activePlayingId by remember { mutableStateOf<String?>(null) }
 
-    // Backup / Restore / Update Checker state
+    // Backup / Restore / Update Checker / Per-app chime picker state
     var pendingExportBackupUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportBackupUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingAppChimeKey by remember { mutableStateOf<String?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
     var availableUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
@@ -383,6 +437,30 @@ fun HomeUi(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) pendingImportBackupUri = uri
+    }
+
+    val appChimePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val appKey = pendingAppChimeKey
+        pendingAppChimeKey = null
+        if (uri != null && !appKey.isNullOrBlank()) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    ChimeManager.importCustomChime(context, uri, appKey = appKey)
+                }
+                when (result) {
+                    is ChimeImportResult.Success -> {
+                        context.saveAppChime(appKey, result.filePath, result.displayName)
+                        Toast.makeText(context, "Custom chime saved: ${result.displayName}", Toast.LENGTH_SHORT).show()
+                        previewChime(useCustom = true, path = result.filePath)
+                    }
+                    is ChimeImportResult.Error -> {
+                        Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -551,9 +629,25 @@ fun HomeUi(
                         isPermissionEnabled = isPermissionEnabled,
                         isBatteryUnrestricted = isBatteryUnrestricted,
                         isPaused = isPaused,
+                        compactDensity = compactDensity,
+                        queuedCallAlerts = queuedCallAlerts,
                         speechRate = speechRate,
                         volumePct = volumePct,
                         activePlayingId = activePlayingId,
+                        onReplayQueuedAlerts = {
+                            val pending = CallQueueStore.drainAll(context)
+                            pending.forEachIndexed { idx, alert ->
+                                mainHandler.postDelayed({
+                                    speakAnnouncement(
+                                        rawAmount = alert.amount,
+                                        appName = alert.appName,
+                                        senderName = alert.senderName,
+                                        playChimeFirst = true,
+                                        utteranceId = "queued-$idx"
+                                    )
+                                }, idx * 3_500L)
+                            }
+                        },
                         onLangChange = { lang -> scope.launch { context.saveLanguage(lang) } },
                         onOpenSettingsSheet = { activeScreen = BolPayScreen.Settings },
                         onOpenVault = { requestUnlockVault() },
@@ -594,6 +688,8 @@ fun HomeUi(
                         currentLang = currentLang,
                         paletteId = themePalette,
                         appearanceMode = appearanceMode,
+                        useDynamicColor = useDynamicColor,
+                        compactDensity = compactDensity,
                         reduceAnimations = reduceAnimations,
                         phraseTemplate = phraseTemplate,
                         speechRate = speechRate,
@@ -603,12 +699,16 @@ fun HomeUi(
                         chimeEnabled = chimeEnabled,
                         chimeSound = chimeSound,
                         customChimeName = customChimeName,
+                        perAppChimeNames = perAppChimeNames,
                         loudBoost = loudBoost,
                         thresholdEnabled = thresholdEnabled,
                         maxAmount = maxAmount,
                         quietHoursEnabled = quietHoursEnabled,
                         quietHoursStartMin = quietHoursStartMin,
                         quietHoursEndMin = quietHoursEndMin,
+                        autoCleanDays = autoCleanDays,
+                        debugLogEnabled = debugLogEnabled,
+                        debugLogs = debugLogs,
                         currentVersion = currentVersion,
                         isCheckingUpdate = isCheckingUpdate,
                         updateStatusText = updateStatusText,
@@ -622,6 +722,8 @@ fun HomeUi(
                         },
                         onSelectPalette = { pal -> scope.launch { context.saveThemePalette(pal) } },
                         onSelectAppearance = { mode -> scope.launch { context.saveAppearanceMode(mode) } },
+                        onToggleDynamicColor = { d -> scope.launch { context.saveUseDynamicColor(d) } },
+                        onToggleCompactDensity = { c -> scope.launch { context.saveCompactDensity(c) } },
                         onToggleReduceAnimations = { r -> scope.launch { context.saveReduceAnimations(r) } },
                         onSelectLanguage = { lang -> scope.launch { context.saveLanguage(lang) } },
                         onSelectTemplate = { tpl -> scope.launch { context.savePhraseTemplate(tpl) } },
@@ -659,11 +761,42 @@ fun HomeUi(
                                 Toast.makeText(context, "Switched back to default chime", Toast.LENGTH_SHORT).show()
                             }
                         },
+                        onPickAppChime = { appKey ->
+                            pendingAppChimeKey = appKey
+                            appChimePickerLauncher.launch(arrayOf("audio/*"))
+                        },
+                        onPreviewAppChime = { appKey ->
+                            val path = perAppChimePaths[appKey].orEmpty()
+                            if (path.isNotBlank()) previewChime(useCustom = true, path = path)
+                        },
+                        onRemoveAppChime = { appKey ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) { ChimeManager.deleteCustomChime(context, appKey = appKey) }
+                                context.clearAppChime(appKey)
+                                Toast.makeText(context, "Removed custom chime", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         onToggleLoudBoost = { enabled -> scope.launch { context.saveLoudBoost(enabled) } },
                         onToggleThreshold = { enabled -> scope.launch { context.saveThresholdEnabled(enabled) } },
                         onSelectAmount = { amt -> scope.launch { context.saveMaxAmount(amt) } },
                         onToggleQuietHours = { enabled -> scope.launch { context.saveQuietHoursEnabled(enabled) } },
                         onChangeQuietRange = { s, e -> scope.launch { context.saveQuietHours(true, s, e) } },
+                        onSelectAutoCleanDays = { days -> scope.launch { context.saveAutoCleanDays(days) } },
+                        onToggleDebugLog = { enabled ->
+                            scope.launch {
+                                context.saveDebugLogEnabled(enabled)
+                                if (!enabled) DebugLogStore.clear(context)
+                            }
+                        },
+                        onCopyDebugLog = {
+                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cb.setPrimaryClip(ClipData.newPlainText("BolPay Debug Log", DebugLogStore.formatForCopy(debugLogs)))
+                            Toast.makeText(context, "Copied debug log", Toast.LENGTH_SHORT).show()
+                        },
+                        onClearDebugLog = {
+                            DebugLogStore.clear(context)
+                            Toast.makeText(context, "Cleared debug log", Toast.LENGTH_SHORT).show()
+                        },
                         onExportBackup = {
                             val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
                             backupExportLauncher.launch("BolPay-Backup-$stamp.bolpay")
@@ -1019,9 +1152,12 @@ private fun HomeFeedContent(
     isPermissionEnabled: Boolean,
     isBatteryUnrestricted: Boolean,
     isPaused: Boolean,
+    compactDensity: Boolean,
+    queuedCallAlerts: List<QueuedPaymentAlert>,
     speechRate: Float,
     volumePct: Int,
     activePlayingId: String?,
+    onReplayQueuedAlerts: () -> Unit,
     onLangChange: (String) -> Unit,
     onOpenSettingsSheet: () -> Unit,
     onOpenVault: () -> Unit,
@@ -1159,6 +1295,40 @@ private fun HomeFeedContent(
                 onTestSound = onTestSound,
                 onReplayLatest = { p -> onReplayPayment(p, "hero-${p.id}") }
             )
+        }
+
+        if (queuedCallAlerts.isNotEmpty()) {
+            item(key = "queued-call-banner") {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .bouncyClick(pressedScale = 0.97f, onClick = onReplayQueuedAlerts),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "${queuedCallAlerts.size} missed during call — Tap to hear",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
 
         if (!isBatteryUnrestricted) {
@@ -1328,6 +1498,7 @@ private fun HomeFeedContent(
                 PaymentCard(
                     payment = payment,
                     isPlaying = activePlayingId == playId,
+                    compact = compactDensity,
                     onClick = { selectedPayment = it },
                     onListenAgain = { p -> onReplayPayment(p, playId) },
                     modifier = if (reduceMotion) Modifier else Modifier.animateItem()
@@ -1500,6 +1671,8 @@ private fun SettingsScreenContent(
     currentLang: String,
     paletteId: String,
     appearanceMode: String,
+    useDynamicColor: Boolean,
+    compactDensity: Boolean,
     reduceAnimations: Boolean,
     phraseTemplate: String,
     speechRate: Float,
@@ -1509,12 +1682,16 @@ private fun SettingsScreenContent(
     chimeEnabled: Boolean,
     chimeSound: String,
     customChimeName: String,
+    perAppChimeNames: Map<String, String>,
     loudBoost: Boolean,
     thresholdEnabled: Boolean,
     maxAmount: String,
     quietHoursEnabled: Boolean,
     quietHoursStartMin: Int,
     quietHoursEndMin: Int,
+    autoCleanDays: Int,
+    debugLogEnabled: Boolean,
+    debugLogs: List<DebugLogEntry>,
     currentVersion: String,
     isCheckingUpdate: Boolean,
     updateStatusText: String?,
@@ -1523,6 +1700,8 @@ private fun SettingsScreenContent(
     onBack: () -> Unit,
     onSelectPalette: (String) -> Unit,
     onSelectAppearance: (String) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
+    onToggleCompactDensity: (Boolean) -> Unit,
     onToggleReduceAnimations: (Boolean) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSelectTemplate: (String) -> Unit,
@@ -1535,11 +1714,18 @@ private fun SettingsScreenContent(
     onUseCustomChime: () -> Unit,
     onPickCustomChime: () -> Unit,
     onRemoveCustomChime: () -> Unit,
+    onPickAppChime: (String) -> Unit,
+    onPreviewAppChime: (String) -> Unit,
+    onRemoveAppChime: (String) -> Unit,
     onToggleLoudBoost: (Boolean) -> Unit,
     onToggleThreshold: (Boolean) -> Unit,
     onSelectAmount: (String) -> Unit,
     onToggleQuietHours: (Boolean) -> Unit,
     onChangeQuietRange: (Int, Int) -> Unit,
+    onSelectAutoCleanDays: (Int) -> Unit,
+    onToggleDebugLog: (Boolean) -> Unit,
+    onCopyDebugLog: () -> Unit,
+    onClearDebugLog: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -1619,9 +1805,13 @@ private fun SettingsScreenContent(
             ThemeSettingsCard(
                 paletteId = paletteId,
                 appearanceMode = appearanceMode,
+                useDynamicColor = useDynamicColor,
+                compactDensity = compactDensity,
                 reduceAnimations = reduceAnimations,
                 onSelectPalette = onSelectPalette,
                 onSelectAppearance = onSelectAppearance,
+                onToggleDynamicColor = onToggleDynamicColor,
+                onToggleCompactDensity = onToggleCompactDensity,
                 onToggleReduceAnimations = onToggleReduceAnimations,
                 modifier = Modifier.staggeredFadeIn(20)
             )
@@ -1639,6 +1829,7 @@ private fun SettingsScreenContent(
                 chimeEnabled = chimeEnabled,
                 chimeSound = chimeSound,
                 customChimeName = customChimeName,
+                perAppChimeNames = perAppChimeNames,
                 onSelectLanguage = onSelectLanguage,
                 onSelectTemplate = onSelectTemplate,
                 onSelectSpeed = onSelectSpeed,
@@ -1650,6 +1841,9 @@ private fun SettingsScreenContent(
                 onUseCustomChime = onUseCustomChime,
                 onPickCustomChime = onPickCustomChime,
                 onRemoveCustomChime = onRemoveCustomChime,
+                onPickAppChime = onPickAppChime,
+                onPreviewAppChime = onPreviewAppChime,
+                onRemoveAppChime = onRemoveAppChime,
                 onOpenTtsSettings = onOpenTtsSettings,
                 modifier = Modifier.staggeredFadeIn(70)
             )
@@ -1694,8 +1888,15 @@ private fun SettingsScreenContent(
         item(key = "data-updates-card") {
             DataAndUpdatesCard(
                 currentVersion = currentVersion,
+                autoCleanDays = autoCleanDays,
+                debugLogEnabled = debugLogEnabled,
+                debugLogs = debugLogs,
                 isCheckingUpdate = isCheckingUpdate,
                 updateStatusText = updateStatusText,
+                onSelectAutoCleanDays = onSelectAutoCleanDays,
+                onToggleDebugLog = onToggleDebugLog,
+                onCopyDebugLog = onCopyDebugLog,
+                onClearDebugLog = onClearDebugLog,
                 onExportBackup = onExportBackup,
                 onImportBackup = onImportBackup,
                 onCheckUpdates = onCheckUpdates,

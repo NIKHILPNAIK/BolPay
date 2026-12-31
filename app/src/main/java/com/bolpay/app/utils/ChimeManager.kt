@@ -25,16 +25,26 @@ object ChimeManager {
     const val MAX_DURATION_MS = 2_000L
     private const val CUSTOM_FILE_NAME = "custom_chime_audio"
 
-    private val chimeAudioAttributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
+    /** Supported per-app chime keys and labels. */
+    val supportedAppChimes: List<Pair<String, String>> = listOf(
+        "phonepe" to "PhonePe",
+        "gpay" to "Google Pay",
+        "paytm" to "Paytm"
+    )
+
+    fun appKeyFor(appName: String): String? = when {
+        appName.contains("PhonePe", ignoreCase = true) -> "phonepe"
+        appName.contains("Google Pay", ignoreCase = true) || appName.contains("GPay", ignoreCase = true) -> "gpay"
+        appName.contains("Paytm", ignoreCase = true) -> "paytm"
+        else -> null
+    }
 
     /**
      * Validates that the picked audio URI is readable and <= 2 seconds long, then copies it
      * into app-private storage so PaymentAnnouncerService can always play it offline.
+     * Pass [appKey] ("phonepe" | "gpay" | "paytm") for a per-app chime, or null for global.
      */
-    fun importCustomChime(context: Context, uri: Uri): ChimeImportResult {
+    fun importCustomChime(context: Context, uri: Uri, appKey: String? = null): ChimeImportResult {
         val displayName = resolveDisplayName(context, uri) ?: "Custom chime"
 
         val durationMs = runCatching {
@@ -56,8 +66,9 @@ object ChimeManager {
             return ChimeImportResult.Error("Audio must be 2 seconds or shorter (selected: ${seconds}s).")
         }
 
+        val targetName = if (appKey.isNullOrBlank()) CUSTOM_FILE_NAME else "${CUSTOM_FILE_NAME}_$appKey"
         return runCatching {
-            val target = File(context.filesDir, CUSTOM_FILE_NAME)
+            val target = File(context.filesDir, targetName)
             context.contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             } ?: return ChimeImportResult.Error("Unable to open the selected audio file.")
@@ -68,11 +79,17 @@ object ChimeManager {
         }
     }
 
-    fun deleteCustomChime(context: Context) {
+    fun deleteCustomChime(context: Context, appKey: String? = null) {
+        val targetName = if (appKey.isNullOrBlank()) CUSTOM_FILE_NAME else "${CUSTOM_FILE_NAME}_$appKey"
         runCatching {
-            File(context.filesDir, CUSTOM_FILE_NAME).delete()
+            File(context.filesDir, targetName).delete()
         }
     }
+
+    private val chimeAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
 
     /**
      * Creates a prepared MediaPlayer for either the user's custom chime or the default chime.mp3.

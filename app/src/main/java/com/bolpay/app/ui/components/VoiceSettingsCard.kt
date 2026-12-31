@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bolpay.app.ui.theme.bolPayCardBorder
 import com.bolpay.app.ui.theme.popCardShadow
+import com.bolpay.app.utils.ChimeManager
 import com.bolpay.app.utils.SpeechFormatter
 import com.bolpay.app.utils.VoiceOption
 import kotlin.math.abs
@@ -77,6 +78,7 @@ fun VoiceSettingsCard(
     chimeEnabled: Boolean,
     chimeSound: String,
     customChimeName: String,
+    perAppChimeNames: Map<String, String>,
     onSelectLanguage: (String) -> Unit,
     onSelectTemplate: (String) -> Unit,
     onSelectSpeed: (Float) -> Unit,
@@ -88,11 +90,15 @@ fun VoiceSettingsCard(
     onUseCustomChime: () -> Unit,
     onPickCustomChime: () -> Unit,
     onRemoveCustomChime: () -> Unit,
+    onPickAppChime: (String) -> Unit,
+    onPreviewAppChime: (String) -> Unit,
+    onRemoveAppChime: (String) -> Unit,
     onOpenTtsSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
     var showVoicePicker by remember { mutableStateOf(false) }
+    var showPerAppChimes by remember { mutableStateOf(false) }
 
     val speedOptions = remember {
         listOf(0.78f to "Slow", 0.90f to "Normal", 1.05f to "Fast")
@@ -372,6 +378,113 @@ fun VoiceSettingsCard(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                    }
+
+                    // Per-App Opening Chimes (PhonePe / Google Pay / Paytm)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClick(pressedScale = 0.98f) { showPerAppChimes = !showPerAppChimes }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Per-App Chimes (PhonePe, GPay, Paytm)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (showPerAppChimes) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = "Expand per-app chimes",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showPerAppChimes,
+                        enter = if (reduceMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                        exit = if (reduceMotion) ExitTransition.None else shrinkVertically() + fadeOut()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ChimeManager.supportedAppChimes.forEach { (appKey, appLabel) ->
+                                val savedName = perAppChimeNames[appKey].orEmpty()
+                                val (dotColor, _) = remember(appLabel) { appBadgeStyle(appLabel) }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bouncyClick(pressedScale = 0.98f) { onPickAppChime(appKey) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = appLabel,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = savedName.ifBlank { "Uses default chime • tap to upload (≤2s)" },
+                                                fontSize = 11.sp,
+                                                color = if (savedName.isNotBlank()) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (savedName.isNotBlank()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surface)
+                                                    .bouncyClick(pressedScale = 0.85f) { onPreviewAppChime(appKey) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                                    contentDescription = "Preview $appLabel chime",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surface)
+                                                    .bouncyClick(pressedScale = 0.85f) { onRemoveAppChime(appKey) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Remove $appLabel chime",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
