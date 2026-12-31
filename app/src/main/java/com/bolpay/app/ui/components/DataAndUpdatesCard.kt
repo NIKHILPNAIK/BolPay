@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,8 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Backup & Restore (encrypted .bolpay local file), manual GitHub Releases update checker,
- * and Quick Settings tile / widget tip card.
+ * Backup & Restore (encrypted .bolpay local file) and manual GitHub Releases update checker.
  */
 @Composable
 fun DataAndUpdatesCard(
@@ -136,29 +134,6 @@ fun DataAndUpdatesCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 6.dp)
-                    )
-                }
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp),
-                color = MaterialTheme.colorScheme.outline
-            )
-
-            // Quick Settings Tile + Home Screen Widgets tip
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ActionIcon(Icons.Rounded.Widgets)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Quick Tile & 3 Widgets",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Add \"BolPay\" in your pull-down Quick Settings shade, or pick 2×1 Pill, 4×1 Latest, or 4×2 Recent 3 widgets on your home screen.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
