@@ -38,19 +38,47 @@ object NotificationParser {
         "com.dreamplug.androidapp",
         "com.naviapp",
         "com.fampay.in",
+        "money.super.payments",
+        "com.mobikwik_new",
+        "com.freecharge.android",
+        "in.slice.android",
+        "com.slice.pay",
+        "com.myairtelapp",
+        "com.jio.myjio",
+        "com.jupiter.money",
+        "com.epifi.paisa",
         "com.lcode.kblmbank",
         "com.hdfcbank.android.now",
         "com.sbi.lotusintouch",
         "com.csam.icici.bank.imobile",
         "com.axis.mobile",
         "com.msf.kbank.mobile",
+        "com.kotak.mobile.banking",
+        "com.bankofbaroda.mconnect",
+        "com.canarabank.mobility",
+        "com.pnb.one",
+        "com.unionbank.ecommerce.mobile.android",
+        "com.indusind.mobile",
+        "com.yesbank.yesmobile",
+        "com.fedmobile",
+        "com.idfcfirstbank.optimus",
         "com.google.android.apps.messaging",
-        "com.android.mms"
+        "com.android.mms",
+        "com.transsion.smartmessage",
+        "com.samsung.android.messaging",
+        "com.oneplus.mms",
+        "com.miui.sms",
+        "com.coloros.mms"
     )
 
     private val smsPackages = setOf(
         "com.google.android.apps.messaging",
-        "com.android.mms"
+        "com.android.mms",
+        "com.transsion.smartmessage",
+        "com.samsung.android.messaging",
+        "com.oneplus.mms",
+        "com.miui.sms",
+        "com.coloros.mms"
     )
 
     private val creditPhrases = listOf(
@@ -223,13 +251,31 @@ object NotificationParser {
         "com.dreamplug.androidapp" -> "CRED"
         "com.naviapp" -> "Navi"
         "com.fampay.in" -> "FamPay"
+        "money.super.payments" -> "Super.money"
+        "com.mobikwik_new" -> "MobiKwik"
+        "com.freecharge.android" -> "Freecharge"
+        "in.slice.android", "com.slice.pay" -> "Slice"
+        "com.myairtelapp" -> "Airtel Pay"
+        "com.jio.myjio" -> "JioPay"
+        "com.jupiter.money" -> "Jupiter"
+        "com.epifi.paisa" -> "Fi Money"
         "com.lcode.kblmbank" -> "Karnataka Bank"
         "com.hdfcbank.android.now" -> "HDFC Bank"
         "com.sbi.lotusintouch" -> "SBI"
         "com.csam.icici.bank.imobile" -> "ICICI Bank"
         "com.axis.mobile" -> "Axis Bank"
-        "com.msf.kbank.mobile" -> "Kotak Bank"
-        "com.google.android.apps.messaging", "com.android.mms" -> "Bank SMS"
+        "com.msf.kbank.mobile", "com.kotak.mobile.banking" -> "Kotak Bank"
+        "com.bankofbaroda.mconnect" -> "Bank of Baroda"
+        "com.canarabank.mobility" -> "Canara Bank"
+        "com.pnb.one" -> "PNB"
+        "com.unionbank.ecommerce.mobile.android" -> "Union Bank"
+        "com.indusind.mobile" -> "IndusInd Bank"
+        "com.yesbank.yesmobile" -> "YES Bank"
+        "com.fedmobile" -> "Federal Bank"
+        "com.idfcfirstbank.optimus" -> "IDFC FIRST"
+        "com.google.android.apps.messaging", "com.android.mms",
+        "com.transsion.smartmessage", "com.samsung.android.messaging",
+        "com.oneplus.mms", "com.miui.sms", "com.coloros.mms" -> "Bank SMS"
         else -> packageName
     }
 

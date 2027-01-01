@@ -13,9 +13,9 @@ import java.util.Locale
  *      BOTH payments are accepted.
  */
 class DuplicateFilter(
-    private val sameAppWindowMs: Long = 10_000,
-    private val crossAppWindowMs: Long = 12_000,
-    private val smsCrossWindowMs: Long = 20_000,
+    private val sameAppWindowMs: Long = 8_000,
+    private val crossAppWindowMs: Long = 10_000,
+    private val smsCrossWindowMs: Long = 16_000,
     private val maxEventIds: Int = 300
 ) {
 

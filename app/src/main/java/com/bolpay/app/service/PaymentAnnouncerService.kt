@@ -2,6 +2,7 @@ package com.bolpay.app.service
 
 import android.app.Notification
 import android.app.Person
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
@@ -40,11 +42,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.ArrayDeque
 
 private data class ExtractedNotification(
     val texts: List<String>,
     val sender: String?,
     val eventId: String?
+)
+
+private data class PendingAnnouncement(
+    val phrase: String,
+    val appCustomChimePath: String?,
+    val utteranceId: String,
+    val retriedOffline: Boolean = false,
+    val retriedReinit: Boolean = false
 )
 
 /**
@@ -58,11 +69,20 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
-    private var pendingPhrase: String? = null
     private lateinit var audioManager: AudioManager
+    private lateinit var powerManager: PowerManager
+    private var wakeLock: PowerManager.WakeLock? = null
     private var chimePlayer: MediaPlayer? = null
     private lateinit var duplicateFilter: DuplicateFilter
     private lateinit var db: AppDatabase
+
+    // Serialized FIFO queue prevents rapid payments from cancelling/overwriting each other
+    private val announcementQueue = ArrayDeque<PendingAnnouncement>()
+    private var activeAnnouncement: PendingAnnouncement? = null
+    private var isDrainingQueue = false
+    private var utteranceStarted = false
+    private var startWatchdogRunnable: Runnable? = null
+    private var doneWatchdogRunnable: Runnable? = null
 
     @Volatile private var currentLang = "en"
     @Volatile private var maxAnnounceAmount = "2000"
@@ -103,10 +123,11 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         activeInstance = this
         Log.i(TAG, "PaymentAnnouncerService created")
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         duplicateFilter = DuplicateFilter()
         db = AppDatabase.getDatabase(applicationContext)
 
-        tts = TextToSpeech(applicationContext, this)
+        reinitTtsEngine()
         initChimePlayer(useCustom = false, customPath = "")
         DebugLogStore.ensureLoaded(applicationContext)
         CallQueueStore.ensureLoaded(applicationContext)
@@ -146,7 +167,41 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        Log.w(TAG, "NotificationListener disconnected")
+        Log.w(TAG, "NotificationListener disconnected — requesting immediate rebind")
+        runCatching {
+            requestRebind(ComponentName(this, PaymentAnnouncerService::class.java))
+        }
+    }
+
+    private fun acquireWakeLock() {
+        runCatching {
+            val wl = wakeLock ?: powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "BolPay::AnnouncementWakeLock"
+            ).apply {
+                setReferenceCounted(false)
+            }.also { wakeLock = it }
+            // Hard safety timeout so battery can never drain if anything hangs
+            wl.acquire(15_000L)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+    }
+
+    private fun reinitTtsEngine() {
+        mainHandler.post {
+            try {
+                tts?.stop()
+                tts?.shutdown()
+            } catch (_: Exception) {
+            }
+            isTtsReady = false
+            tts = TextToSpeech(applicationContext, this)
+        }
     }
 
     private fun observePrefs() {
@@ -220,45 +275,71 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         if (status == TextToSpeech.SUCCESS) {
             isTtsReady = true
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
+                override fun onStart(utteranceId: String?) {
+                    mainHandler.post {
+                        if (activeAnnouncement?.utteranceId == utteranceId) {
+                            utteranceStarted = true
+                            cancelStartWatchdog()
+                        }
+                    }
+                }
                 override fun onDone(utteranceId: String?) {
                     mainHandler.post {
-                        restoreVolumeAndBoost()
-                        releaseAudioFocus()
+                        if (activeAnnouncement?.utteranceId == utteranceId) {
+                            finishActiveAnnouncement()
+                        }
                     }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                     mainHandler.post {
-                        restoreVolumeAndBoost()
-                        releaseAudioFocus()
+                        if (activeAnnouncement?.utteranceId == utteranceId) {
+                            handleTtsFailure("onError($utteranceId)")
+                        }
+                    }
+                }
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    mainHandler.post {
+                        if (activeAnnouncement?.utteranceId == utteranceId) {
+                            handleTtsFailure("onError($utteranceId, code=$errorCode)")
+                        }
                     }
                 }
             })
-            applyTtsConfig()
+            applyTtsConfig(forceOffline = false)
             Log.i(TAG, "TTS initialized successfully (rate=$speechRate, voice=${tts?.voice?.name})")
-            pendingPhrase?.let { phrase ->
-                pendingPhrase = null
-                speakNow(phrase)
+            mainHandler.post {
+                if (activeAnnouncement != null && !utteranceStarted) {
+                    speakItem(activeAnnouncement!!, forceOffline = activeAnnouncement!!.retriedOffline)
+                } else if (!isDrainingQueue && announcementQueue.isNotEmpty()) {
+                    drainNextAnnouncement()
+                }
             }
         } else {
+            isTtsReady = false
             Log.e(TAG, "TTS initialization failed with status=$status")
+            mainHandler.post {
+                if (activeAnnouncement != null) {
+                    finishActiveAnnouncement()
+                }
+            }
         }
     }
 
-    private fun applyTtsConfig() {
+    private fun applyTtsConfig(forceOffline: Boolean = false) {
         val engine = tts ?: return
         val result = TtsVoiceSelector.configure(
             tts = engine,
             langCode = currentLang,
             speechRate = speechRate,
             preferredVoiceName = voiceNameForLang,
-            preferHdVoice = preferHdVoice
+            preferHdVoice = preferHdVoice,
+            forceOffline = forceOffline
         )
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             Log.w(TAG, "TTS language not installed: $currentLang (result=$result)")
         } else {
-            Log.i(TAG, "Active voice: ${engine.voice?.name} (hd=$preferHdVoice)")
+            Log.i(TAG, "Active voice: ${engine.voice?.name} (hd=$preferHdVoice, forceOffline=$forceOffline)")
         }
     }
 
@@ -304,7 +385,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                     ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.substringBefore(":")?.trim()
                 val titleContext = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
 
-                val extracted = bundles.mapNotNull { bundle ->
+                val extractedWithTimes = bundles.mapNotNull { bundle ->
                     val msgText = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
                     if (msgText.isEmpty()) return@mapNotNull null
 
@@ -327,17 +408,16 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                         listOf(msgText)
                     }
 
-                    ExtractedNotification(texts = texts, sender = msgSender, eventId = eventId)
+                    msgTime to ExtractedNotification(texts = texts, sender = msgSender, eventId = eventId)
                 }
-                if (extracted.isNotEmpty()) {
+                if (extractedWithTimes.isNotEmpty()) {
                     // Only process recent messages (last 2 min) so rapid batched payments are all
                     // caught without replaying old thread history after a service restart.
                     val now = System.currentTimeMillis()
-                    val recent = bundles.zip(extracted).mapNotNull { (bundle, item) ->
-                        val msgTime = bundle.getLong("time", 0L)
+                    val recent = extractedWithTimes.mapNotNull { (msgTime, item) ->
                         if (msgTime == 0L || now - msgTime <= 120_000L) item else null
                     }
-                    return if (recent.isNotEmpty()) recent else listOf(extracted.last())
+                    return if (recent.isNotEmpty()) recent else listOf(extractedWithTimes.last().second)
                 }
             }
         }
@@ -424,19 +504,106 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
             senderName = parsed.senderName,
             templateId = phraseTemplate
         )
+        val appKey = ChimeManager.appKeyFor(parsed.appName)
+        val appCustomPath = appKey?.let { perAppChimePaths[it] }.orEmpty().takeIf { it.isNotBlank() }
+        val item = PendingAnnouncement(
+            phrase = phrase,
+            appCustomChimePath = appCustomPath,
+            utteranceId = "BolPay-${System.nanoTime()}"
+        )
 
-        requestAudioFocus()
+        mainHandler.post {
+            // Keep screen-off CPU awake while queue plays so nothing stalls in Doze
+            acquireWakeLock()
+            announcementQueue.addLast(item)
+            Log.i(TAG, "Queued announcement (queueSize=${announcementQueue.size}): '$phrase'")
+            if (!isDrainingQueue) {
+                drainNextAnnouncement()
+            }
+        }
+    }
+
+    private fun drainNextAnnouncement() {
+        cancelStartWatchdog()
+        cancelDoneWatchdog()
         cancelPendingSpeak()
+
+        val next = announcementQueue.pollFirst()
+        if (next == null) {
+            activeAnnouncement = null
+            isDrainingQueue = false
+            restoreVolumeAndBoost()
+            releaseAudioFocus()
+            releaseWakeLock()
+            return
+        }
+
+        isDrainingQueue = true
+        activeAnnouncement = next
+        utteranceStarted = false
+        acquireWakeLock()
+        requestAudioFocus()
         applyLoudBoostIfEnabled()
 
-        val appKey = ChimeManager.appKeyFor(parsed.appName)
-        val appCustomPath = appKey?.let { perAppChimePaths[it] }.orEmpty()
-        if (chimeEnabled && appCustomPath.isNotBlank()) {
-            playChimeThenSpeak(phrase, customOverridePath = appCustomPath)
-        } else if (chimeEnabled && chimePlayer != null) {
-            playChimeThenSpeak(phrase, customOverridePath = null)
+        if (chimeEnabled) {
+            playChimeThenSpeak(next)
         } else {
-            triggerSpeak(phrase)
+            speakItem(next, forceOffline = next.retriedOffline)
+        }
+    }
+
+    private fun finishActiveAnnouncement() {
+        cancelStartWatchdog()
+        cancelDoneWatchdog()
+        cancelPendingSpeak()
+        activeAnnouncement = null
+        utteranceStarted = false
+        // Brief breathing room before next queued announcement
+        if (announcementQueue.isNotEmpty()) {
+            mainHandler.postDelayed({ drainNextAnnouncement() }, 220L)
+        } else {
+            drainNextAnnouncement()
+        }
+    }
+
+    private fun handleTtsFailure(reason: String) {
+        val current = activeAnnouncement ?: return
+        cancelStartWatchdog()
+        cancelDoneWatchdog()
+        Log.w(TAG, "TTS failure ($reason) for '${current.phrase}' (retriedOffline=${current.retriedOffline}, retriedReinit=${current.retriedReinit})")
+
+        when {
+            // 1. First retry immediately with guaranteed local OFFLINE voice (fixes Doze/network-voice hangs!)
+            !current.retriedOffline -> {
+                val offlineRetry = current.copy(
+                    retriedOffline = true,
+                    utteranceId = "BolPay-off-${System.nanoTime()}"
+                )
+                activeAnnouncement = offlineRetry
+                utteranceStarted = false
+                speakItem(offlineRetry, forceOffline = true)
+            }
+            // 2. If offline voice also fails, recycle/re-init Google TTS engine and retry once initialized
+            !current.retriedReinit -> {
+                val reinitRetry = current.copy(
+                    retriedOffline = true,
+                    retriedReinit = true,
+                    utteranceId = "BolPay-re-${System.nanoTime()}"
+                )
+                activeAnnouncement = reinitRetry
+                utteranceStarted = false
+                reinitTtsEngine()
+                val wd = Runnable {
+                    if (activeAnnouncement?.utteranceId == reinitRetry.utteranceId && !utteranceStarted) {
+                        Log.e(TAG, "TTS re-init timed out; moving on")
+                        finishActiveAnnouncement()
+                    }
+                }
+                doneWatchdogRunnable = wd
+                mainHandler.postDelayed(wd, 6_000L)
+            }
+            // 3. Give up cleanly on this item so the queue never deadlocks
+            else -> finishActiveAnnouncement()
         }
     }
 
@@ -488,62 +655,129 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         }
     }
 
-    private fun playChimeThenSpeak(phrase: String, customOverridePath: String?) {
+    private fun playChimeThenSpeak(item: PendingAnnouncement) {
         var spoke = false
         val speakOnce = {
-            if (!spoke) {
+            if (!spoke && activeAnnouncement?.utteranceId == item.utteranceId) {
                 spoke = true
                 cancelPendingSpeak()
-                triggerSpeak(phrase)
+                speakItem(item, forceOffline = item.retriedOffline)
             }
         }
 
         try {
-            val player = if (!customOverridePath.isNullOrBlank()) {
+            val useCustomOverride = !item.appCustomChimePath.isNullOrBlank()
+            val player = if (useCustomOverride) {
                 runCatching { appChimePlayer?.release() }
-                appChimePlayer = ChimeManager.createPlayer(applicationContext, useCustom = true, customPath = customOverridePath)
+                appChimePlayer = ChimeManager.createPlayer(applicationContext, useCustom = true, customPath = item.appCustomChimePath!!)
                 appChimePlayer ?: chimePlayer
             } else {
-                chimePlayer
+                // Reload chimePlayer if it was released or invalid
+                chimePlayer ?: ChimeManager.createPlayer(
+                    applicationContext,
+                    useCustom = chimeSound == "custom" && customChimePath.isNotBlank(),
+                    customPath = customChimePath
+                ).also { chimePlayer = it }
             } ?: run {
                 speakOnce()
                 return
             }
             if (player.isPlaying) {
-                player.pause()
+                runCatching { player.pause() }
             }
             player.setOnCompletionListener {
-                mainHandler.postDelayed({ speakOnce() }, 120)
+                mainHandler.postDelayed({ speakOnce() }, 100L)
+            }
+            player.setOnErrorListener { _, what, extra ->
+                Log.w(TAG, "Chime MediaPlayer error ($what/$extra); speaking immediately")
+                if (!useCustomOverride) {
+                    runCatching { chimePlayer?.release() }
+                    chimePlayer = null
+                }
+                mainHandler.post { speakOnce() }
+                true
             }
             player.seekTo(0)
             player.start()
 
-            // Fallback in case completion listener doesn't fire
+            // Fallback in case completion listener doesn't fire under Doze
             val fallback = Runnable { speakOnce() }
             pendingSpeakRunnable = fallback
-            mainHandler.postDelayed(fallback, 1800)
+            mainHandler.postDelayed(fallback, 2_000L)
         } catch (e: Exception) {
-            Log.e(TAG, "Chime play error", e)
+            Log.e(TAG, "Chime play error — speaking directly", e)
+            runCatching { chimePlayer?.release() }
+            chimePlayer = null
             speakOnce()
         }
     }
 
-    private fun triggerSpeak(phrase: String) {
-        if (isTtsReady) {
-            speakNow(phrase)
-        } else {
-            Log.w(TAG, "TTS not ready yet; queueing phrase")
-            pendingPhrase = phrase
-            if (tts == null) {
-                tts = TextToSpeech(applicationContext, this)
+    private fun speakItem(item: PendingAnnouncement, forceOffline: Boolean) {
+        if (!isTtsReady || tts == null) {
+            Log.w(TAG, "TTS not ready yet — initializing for '${item.phrase}'")
+            if (!item.retriedReinit) {
+                activeAnnouncement = item.copy(retriedReinit = true)
+                reinitTtsEngine()
+                val wd = Runnable {
+                    if (activeAnnouncement?.utteranceId == item.utteranceId && !utteranceStarted) {
+                        finishActiveAnnouncement()
+                    }
+                }
+                doneWatchdogRunnable = wd
+                mainHandler.postDelayed(wd, 6_000L)
+            } else {
+                finishActiveAnnouncement()
+            }
+            return
+        }
+
+        // Prefer offline voice automatically if network voice stalls or screen is off/Doze
+        val screenOff = !powerManager.isInteractive
+        val useOffline = forceOffline || (screenOff && preferHdVoice && voiceNameForLang.isBlank())
+        applyTtsConfig(forceOffline = useOffline)
+
+        val status = runCatching {
+            tts?.speak(item.phrase, TextToSpeech.QUEUE_FLUSH, null, item.utteranceId)
+        }.getOrDefault(TextToSpeech.ERROR) ?: TextToSpeech.ERROR
+
+        Log.i(TAG, "TTS speak('${item.phrase}', rate=$speechRate, offline=$useOffline) -> status=$status")
+
+        if (status != TextToSpeech.SUCCESS) {
+            handleTtsFailure("speak() returned $status")
+            return
+        }
+
+        // Start watchdog: if Google TTS hangs silently (common with network voices when screen is locked),
+        // retry offline automatically after 2.6 seconds.
+        cancelStartWatchdog()
+        val startWd = Runnable {
+            if (activeAnnouncement?.utteranceId == item.utteranceId && !utteranceStarted) {
+                handleTtsFailure("onStart timeout (2.6s)")
             }
         }
+        startWatchdogRunnable = startWd
+        mainHandler.postDelayed(startWd, 2_600L)
+
+        // Completion watchdog: guarantees queue never deadlocks even if onDone() is dropped
+        cancelDoneWatchdog()
+        val doneWd = Runnable {
+            if (activeAnnouncement?.utteranceId == item.utteranceId) {
+                Log.w(TAG, "onDone watchdog fired — advancing queue")
+                finishActiveAnnouncement()
+            }
+        }
+        doneWatchdogRunnable = doneWd
+        mainHandler.postDelayed(doneWd, 8_500L)
     }
 
-    private fun speakNow(phrase: String) {
-        applyTtsConfig()
-        val status = tts?.speak(phrase, TextToSpeech.QUEUE_ADD, null, "BolPay-${System.currentTimeMillis()}")
-        Log.i(TAG, "TTS speak('$phrase', rate=$speechRate) -> status=$status")
+    private fun cancelStartWatchdog() {
+        startWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        startWatchdogRunnable = null
+    }
+
+    private fun cancelDoneWatchdog() {
+        doneWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        doneWatchdogRunnable = null
     }
 
     private fun cancelPendingSpeak() {
@@ -605,6 +839,11 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         if (activeInstance === this) activeInstance = null
         Log.i(TAG, "PaymentAnnouncerService destroyed")
         cancelPendingSpeak()
+        cancelStartWatchdog()
+        cancelDoneWatchdog()
+        announcementQueue.clear()
+        activeAnnouncement = null
+        isDrainingQueue = false
         mainHandler.removeCallbacksAndMessages(null)
         serviceScope.cancel()
         try {
@@ -613,7 +852,7 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         }
         tts = null
         isTtsReady = false
-        pendingPhrase = null
+        releaseWakeLock()
 
         try {
             chimeEnhancer?.release()

@@ -70,7 +70,8 @@ object TtsVoiceSelector {
         langCode: String,
         speechRate: Float,
         preferredVoiceName: String = "",
-        preferHdVoice: Boolean = true
+        preferHdVoice: Boolean = true,
+        forceOffline: Boolean = false
     ): Int {
         tts.setAudioAttributes(SPEECH_AUDIO_ATTRIBUTES)
         tts.setSpeechRate(speechRate.coerceIn(0.6f, 1.4f))
@@ -83,18 +84,20 @@ object TtsVoiceSelector {
             tts.voices?.filter { voice ->
                 voice.locale.language.equals(targetLocale.language, ignoreCase = true) &&
                     voice.locale.country.equals(targetLocale.country, ignoreCase = true) &&
-                    voice.features?.contains("notInstalled") != true
+                    voice.features?.contains("notInstalled") != true &&
+                    (!forceOffline || !voice.isNetworkConnectionRequired)
             }
         }.getOrNull().orEmpty()
 
-        val explicit = if (preferredVoiceName.isNotBlank()) {
+        val explicit = if (!forceOffline && preferredVoiceName.isNotBlank()) {
             voices.firstOrNull { it.name == preferredVoiceName }
         } else null
 
+        val useNetwork = preferHdVoice && !forceOffline
         val chosen = explicit ?: voices.maxByOrNull { voice ->
             var score = voice.quality
-            if (preferHdVoice && voice.isNetworkConnectionRequired) score += 250
-            if (!preferHdVoice && !voice.isNetworkConnectionRequired) score += 250
+            if (useNetwork && voice.isNetworkConnectionRequired) score += 250
+            if (!useNetwork && !voice.isNetworkConnectionRequired) score += 250
             if (voice.name.contains("local", ignoreCase = true)) score += 10
             score
         }
