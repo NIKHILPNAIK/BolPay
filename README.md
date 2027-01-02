@@ -23,11 +23,11 @@ Instant spoken alerts for incoming payments from PhonePe, Google Pay, Paytm, BHI
 ## Launch Video
 
 <p align="center">
-  <a href="https://github.com/NIKHILPNAIK/BolPay/blob/main/assets/bolpay-launch.mp4">
-    <img src="assets/bolpay-launch-poster.jpg" alt="Watch BolPay 21s Launch Video" width="760" />
+  <a href="https://github.com/NIKHILPNAIK/BolPay/releases/latest">
+    <img src="assets/bolpay-launch.gif" alt="BolPay 21s Launch Video (auto-playing loop)" width="760" />
   </a>
   <br />
-  <sub>Click to watch the 21-second launch video (1080p, sound on) — also attached to the <a href="https://github.com/NIKHILPNAIK/BolPay/releases/latest">latest release</a>.</sub>
+  <sub>Auto-playing preview — click above or download <code>bolpay-launch.mp4</code> from the <a href="https://github.com/NIKHILPNAIK/BolPay/releases/latest">latest release</a> for full 1080p HD with sound.</sub>
 </p>
 
 ---
