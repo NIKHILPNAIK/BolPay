@@ -88,12 +88,18 @@ object NotificationParser {
         "paid to your",
         "paid by",
         "received",
+        "recd",
+        "recvd",
         "credited",
+        "credit of",
         "money received",
         "payment received",
+        "received payment",
         "received a payment",
+        "amount credited",
         "deposited",
         "received from",
+        "collected",
         "got paid",
         "you got",
         "transferred to you",
@@ -108,8 +114,9 @@ object NotificationParser {
 
     private val creditRegexes = listOf(
         Pattern.compile("\\b(?:sent|paid|transferred)\\b.+?\\bto\\s+(?:you|your\\s+(?:account|a/c|bank|wallet))\\b", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("\\bcr\\.?\\s+(?:by|to|with|rs|inr|₹)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("(?:₹|rs\\.?|inr)[\\s\\u00A0\\u2007\\u202F]*[0-9,.]+\\s+cr\\b", Pattern.CASE_INSENSITIVE)
+        Pattern.compile("\\bpayment\\s+of\\b.+?\\bsuccess(?:ful|fully)?\\b", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("\\bcr\\.?\\s+(?:by|to|with|rs\\.?|re\\.?|inr|₹)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("(?:₹|rs\\.?|re\\.?|inr)[\\s\\u00A0\\u2007\\u2009\\u202F]*[0-9,.]+\\s+cr\\b", Pattern.CASE_INSENSITIVE)
     )
 
     /** Unambiguous transaction failures/debits — always reject */
@@ -134,10 +141,16 @@ object NotificationParser {
         "transaction limit"
     )
 
+    private val sensitiveRedactionPhrases = listOf(
+        "sensitive notification content hidden",
+        "sensitive content hidden",
+        "notification content hidden",
+        "hidden sensitive content"
+    )
+
     private val strictRejectRegexes = listOf(
-        Pattern.compile("\\brequested[\\s\\u00A0\\u2007\\u202F]+(?:₹|rs\\.?|inr|rupees?)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("\\bpaid[\\s\\u00A0\\u2007\\u202F]+(?:₹|rs\\.?|inr)[\\s\\u00A0\\u2007\\u202F]*[0-9,.]+[\\s\\u00A0]+to[\\s\\u00A0]+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("\\bsent[\\s\\u00A0\\u2007\\u202F]+(?:₹|rs\\.?|inr)[\\s\\u00A0\\u2007\\u202F]*[0-9,.]+[\\s\\u00A0]+to[\\s\\u00A0]+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE)
+        Pattern.compile("\\brequested[\\s\\u00A0\\u2007\\u2009\\u202F]+(?:₹|rs\\.?|re\\.?|inr|rupees?)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("(?:^|[.!:]\\s*)(?:successfully\\s+)?(?:you\\s+)?(?:paid|sent|transferred)[\\s\\u00A0\\u2007\\u2009\\u202F]+(?:₹|rs\\.?|re\\.?|inr)[\\s\\u00A0\\u2007\\u2009\\u202F]*[0-9,.]+[\\s\\u00A0]+to[\\s\\u00A0]+(?!you\\b|your\\b)", Pattern.CASE_INSENSITIVE)
     )
 
     private val promoKeywords = listOf(
@@ -145,13 +158,37 @@ object NotificationParser {
     )
 
     /**
-     * Handles regular spaces AND Unicode NBSP/narrow spaces (\u00A0, \u2007, \u202F)
-     * that UPI/bank apps commonly insert after "₹" or "Rs.".
+     * Handles prefix currency ("₹500", "Rs. 500", "Re. 1", "INR 500")
+     * AND trailing currency ("500 rupees received", "100 Rs. credited").
      */
-    private val amountPattern = Pattern.compile(
-        "(?:₹|Rs\\.?|INR|rupees?)[\\s\\u00A0\\u2007\\u202F]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)",
+    private val prefixAmountPattern = Pattern.compile(
+        "(?:₹|Rs\\.?|Re\\.?|INR|rupees?)[\\s\\u00A0\\u2007\\u2009\\u202F]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)",
         Pattern.CASE_INSENSITIVE
     )
+
+    private val trailingAmountPattern = Pattern.compile(
+        "\\b([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)[\\s\\u00A0\\u2007\\u2009\\u202F]*(?:₹|Rs\\.?|Re\\.?|INR|rupees?)\\b",
+        Pattern.CASE_INSENSITIVE
+    )
+
+    fun isSensitiveRedacted(texts: List<String>): Boolean {
+        val joined = cleanText(texts.joinToString(" ")).lowercase(Locale.ROOT)
+        return sensitiveRedactionPhrases.any { joined.contains(it) }
+    }
+
+    private fun cleanText(raw: String): String = raw
+        .replace('\u00A0', ' ')
+        .replace('\u2007', ' ')
+        .replace('\u2009', ' ')
+        .replace('\u202F', ' ')
+        .replace("\u200B", "")
+        .replace("\u200C", "")
+        .replace("\u200D", "")
+        .replace("\u200E", "")
+        .replace("\u200F", "")
+        .replace("\u2060", "")
+        .replace("\uFEFF", "")
+        .trim()
 
     fun parseWithReason(
         packageName: String,
@@ -160,14 +197,18 @@ object NotificationParser {
         explicitSender: String? = null,
         eventId: String? = null
     ): ParseResult {
-        val combinedText = texts.joinToString(" ")
-            .replace('\u00A0', ' ')
-            .replace('\u2007', ' ')
-            .replace('\u202F', ' ')
-            .trim()
+        val combinedText = cleanText(texts.joinToString(" "))
         if (combinedText.isEmpty()) return ParseResult.Ignored("empty text")
 
         val normalized = combinedText.lowercase(Locale.ROOT)
+
+        // 0. Explicitly flag Android 15/16 sensitive-notification redaction so users know WHY
+        if (sensitiveRedactionPhrases.any { normalized.contains(it) }) {
+            return ParseResult.Ignored(
+                "HIDDEN BY ANDROID (sensitive notification): turn off Enhanced Notifications or allow RECEIVE_SENSITIVE_NOTIFICATIONS"
+            )
+        }
+
         val hasCreditSignal = creditPhrases.any { normalized.contains(it) } ||
             creditRegexes.any { it.matcher(combinedText).find() }
 
@@ -205,12 +246,16 @@ object NotificationParser {
             return ParseResult.Ignored("no incoming credit phrase found")
         }
 
-        // 3. Extract amount
-        val matcher: Matcher = amountPattern.matcher(combinedText)
-        if (!matcher.find()) {
-            return ParseResult.Ignored("no currency amount found")
-        }
-        val amountRaw = matcher.group(1)?.replace(",", "") ?: return ParseResult.Ignored("empty amount capture")
+        // 3. Extract amount (prefix currency first, then trailing currency fallback)
+        val prefixMatcher: Matcher = prefixAmountPattern.matcher(combinedText)
+        val amountRaw = if (prefixMatcher.find()) {
+            prefixMatcher.group(1)?.replace(",", "")
+        } else {
+            val trailingMatcher: Matcher = trailingAmountPattern.matcher(combinedText)
+            if (trailingMatcher.find()) {
+                trailingMatcher.group(1)?.replace(",", "")
+            } else null
+        } ?: return ParseResult.Ignored("no currency amount found")
 
         // 4. Resolve sender BEFORE dedup so cross-app dedup can compare sender names
         val senderName = explicitSender?.trim()?.takeIf { it.isNotEmpty() }?.take(32)

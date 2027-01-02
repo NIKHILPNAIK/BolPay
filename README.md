@@ -14,9 +14,21 @@ Instant spoken alerts for incoming payments from PhonePe, Google Pay, Paytm, BHI
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16A34A?style=for-the-badge)](LICENSE)
 
-[**Download APK**](https://github.com/NIKHILPNAIK/BolPay/releases/latest) · [Screenshots](#screenshots) · [Features](#why-bolpay) · [Setup](#first-time-setup-on-device)
+[**Download APK**](https://github.com/NIKHILPNAIK/BolPay/releases/latest) · [Demo Video](#launch-video) · [Screenshots](#screenshots) · [Features](#why-bolpay) · [Setup](#first-time-setup-on-device)
 
 </div>
+
+---
+
+## Launch Video
+
+<p align="center">
+  <a href="https://github.com/NIKHILPNAIK/BolPay/blob/main/assets/bolpay-launch.mp4">
+    <img src="assets/bolpay-launch-poster.jpg" alt="Watch BolPay 21s Launch Video" width="760" />
+  </a>
+  <br />
+  <sub>Click to watch the 21-second launch video (1080p, sound on) — also attached to the <a href="https://github.com/NIKHILPNAIK/BolPay/releases/latest">latest release</a>.</sub>
+</p>
 
 ---
 

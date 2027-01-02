@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,6 +76,7 @@ fun DataAndUpdatesCard(
     onToggleDebugLog: (Boolean) -> Unit,
     onCopyDebugLog: () -> Unit,
     onClearDebugLog: () -> Unit,
+    onRunBackgroundTest: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -293,17 +295,25 @@ fun DataAndUpdatesCard(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onCopyDebugLog, enabled = debugLogs.isNotEmpty()) {
-                            Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy", fontSize = 12.sp)
+                        TextButton(onClick = onRunBackgroundTest) {
+                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Test in 5s", fontSize = 12.sp)
                         }
-                        TextButton(onClick = onClearDebugLog, enabled = debugLogs.isNotEmpty()) {
-                            Icon(Icons.Rounded.DeleteSweep, null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Clear", fontSize = 12.sp)
+                        Row {
+                            TextButton(onClick = onCopyDebugLog, enabled = debugLogs.isNotEmpty()) {
+                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy", fontSize = 12.sp)
+                            }
+                            TextButton(onClick = onClearDebugLog, enabled = debugLogs.isNotEmpty()) {
+                                Icon(Icons.Rounded.DeleteSweep, null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Clear", fontSize = 12.sp)
+                            }
                         }
                     }
 

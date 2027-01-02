@@ -32,6 +32,9 @@ captures/
 keystore.properties
 signing.properties
 
+# Local scratch / video build artifacts
+brag-output/
+
 # OS / temporary files
 .DS_Store
 Thumbs.db

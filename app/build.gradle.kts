@@ -12,8 +12,8 @@ android {
         applicationId = "com.bolpay.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.1"
+        versionCode = 10
+        versionName = "1.4.3"
     }
 
     val keystorePath = System.getenv("KEYSTORE_PATH")

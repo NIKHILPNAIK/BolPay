@@ -162,6 +162,7 @@ import com.bolpay.app.data.prefs.voiceNameFor
 import com.bolpay.app.ui.components.AmountLimitCard
 import com.bolpay.app.ui.components.BolPayMark
 import com.bolpay.app.ui.components.CollectionVaultScreen
+import com.bolpay.app.service.PaymentAnnouncerService
 import com.bolpay.app.ui.components.DataAndUpdatesCard
 import com.bolpay.app.ui.components.KeepAliveCard
 import com.bolpay.app.ui.components.LanguageToggle
@@ -872,6 +873,15 @@ fun HomeUi(
                         onClearDebugLog = {
                             DebugLogStore.clear(context)
                             Toast.makeText(context, "Cleared debug log", Toast.LENGTH_SHORT).show()
+                        },
+                        onRunBackgroundTest = {
+                            val ok = PaymentAnnouncerService.scheduleSelfTest(context, 5_000L)
+                            Toast.makeText(
+                                context,
+                                if (ok) "Test alert in 5s — go Home or lock your screen!"
+                                else "Listener isn't active yet. Enable Notification Access.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         },
                         onExportBackup = {
                             val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
@@ -1828,6 +1838,7 @@ private fun SettingsScreenContent(
     onToggleDebugLog: (Boolean) -> Unit,
     onCopyDebugLog: () -> Unit,
     onClearDebugLog: () -> Unit,
+    onRunBackgroundTest: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -2065,6 +2076,7 @@ private fun SettingsScreenContent(
                                 onToggleDebugLog = onToggleDebugLog,
                                 onCopyDebugLog = onCopyDebugLog,
                                 onClearDebugLog = onClearDebugLog,
+                                onRunBackgroundTest = onRunBackgroundTest,
                                 onExportBackup = onExportBackup,
                                 onImportBackup = onImportBackup,
                                 onCheckUpdates = onCheckUpdates

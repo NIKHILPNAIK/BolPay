@@ -195,6 +195,39 @@ fun KeepAliveCard(
                             fontSize = 13.sp
                         )
                     }
+                    if (android.os.Build.VERSION.SDK_INT >= 35) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Missing PhonePe / GPay alerts on Android 15/16?",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Android can hide UPI alert text as \"Sensitive notification content hidden\". " +
+                                "Turn off Enhanced Notifications (Suggest actions & replies) in System Notifications so BolPay can read payment amounts directly without bank SMS.",
+                            style = MaterialTheme.typography.bodySmall,
+                            lineHeight = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { OemKeepAlive.openNotificationSettings(context) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Open Notification Settings",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                 }
             }
         }

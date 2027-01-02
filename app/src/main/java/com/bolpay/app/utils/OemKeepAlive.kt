@@ -130,4 +130,21 @@ object OemKeepAlive {
             )
         }
     }
+
+    /** Opens Android's Notification settings so users can turn off Enhanced Notifications (Android 15/16 redaction fix). */
+    fun openNotificationSettings(context: Context) {
+        val candidates = listOf(
+            Intent("android.settings.NOTIFICATION_ASSISTANT_SETTINGS"),
+            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            val ok = runCatching {
+                intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (ok) return
+        }
+    }
 }

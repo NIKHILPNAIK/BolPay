@@ -354,6 +354,14 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         if (extractedList.isEmpty()) {
             val keys = notification.extras?.keySet()?.joinToString(",") ?: "none"
             Log.w(TAG, "Ignored $packageName: empty text (flags=${notification.flags}, keys=[$keys])")
+            if (debugLogEnabled) {
+                DebugLogStore.record(
+                    applicationContext,
+                    NotificationParser.friendlyAppName(packageName),
+                    "IGNORED",
+                    "empty notification payload (keys=$keys)"
+                )
+            }
             return
         }
 
@@ -401,8 +409,8 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                     // Include message text hash so two distinct payments within the same second never collide
                     val eventId = if (msgTime > 0L) "$packageName|$msgSender|$msgTime|${msgText.hashCode()}" else null
 
-                    // Only append title if msgText alone looks very short (e.g. just "₹500")
-                    val texts = if (msgText.length < 10 && !titleContext.isNullOrEmpty()) {
+                    // Combine title if msgText alone looks short or missing credit verb (e.g. "₹500" or "From Rahul")
+                    val texts = if ((msgText.length < 18 || !msgText.contains("received", true) && !msgText.contains("sent", true) && !msgText.contains("paid", true) && !msgText.contains("credit", true)) && !titleContext.isNullOrEmpty()) {
                         listOf(titleContext, msgText)
                     } else {
                         listOf(msgText)
@@ -443,9 +451,13 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
         parts.addAll(collectFromExtras(extras))
         notification.tickerText?.toString()?.let { parts.add(it) }
 
-        // Fallback to publicVersion if the primary notification extras had no readable text
-        if (parts.all { it.isBlank() }) {
-            parts.addAll(collectFromExtras(notification.publicVersion?.extras))
+        // Fallback to publicVersion if the primary notification extras were blank OR redacted by Android 15/16
+        if (parts.all { it.isBlank() } || NotificationParser.isSensitiveRedacted(parts)) {
+            val pubParts = collectFromExtras(notification.publicVersion?.extras)
+            if (pubParts.any { it.isNotBlank() } && !NotificationParser.isSensitiveRedacted(pubParts)) {
+                parts.clear()
+                parts.addAll(pubParts)
+            }
         }
 
         val clean = parts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -898,9 +910,17 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
             is ParseResult.Success -> result.payment
             is ParseResult.Ignored -> {
                 Log.i(TAG, "Ignored $packageName: ${result.reason}")
-                if (debugLogEnabled) {
-                    val status = if (result.reason.contains("duplicate", ignoreCase = true)) "SKIPPED_DUP" else "IGNORED"
-                    DebugLogStore.record(applicationContext, packageName.substringAfterLast('.'), status, result.reason)
+                val isRedacted = result.reason.startsWith("HIDDEN BY ANDROID")
+                if (isRedacted || debugLogEnabled) {
+                    val status = when {
+                        isRedacted -> "REDACTED"
+                        result.reason.contains("duplicate", ignoreCase = true) -> "SKIPPED_DUP"
+                        else -> "IGNORED"
+                    }
+                    val detail = if (isRedacted) {
+                        "Android hid payment text. Turn off Enhanced Notifications in Settings → Notifications."
+                    } else result.reason
+                    DebugLogStore.record(applicationContext, NotificationParser.friendlyAppName(packageName), status, detail)
                 }
                 return
             }
@@ -1017,6 +1037,33 @@ class PaymentAnnouncerService : NotificationListenerService(), TextToSpeech.OnIn
                     }
                 }
             }
+        }
+
+        /**
+         * Triggers a real end-to-end background pipeline self-test after [delayMs] ms
+         * (parser -> chime -> wake lock -> audio focus -> TTS) without polluting Room history.
+         * Returns false if NotificationListenerService is not currently bound.
+         */
+        fun scheduleSelfTest(context: Context, delayMs: Long = 5_000L): Boolean {
+            val svc = activeInstance ?: return false
+            val appCtx = context.applicationContext
+            svc.mainHandler.postDelayed({
+                val current = activeInstance ?: return@postDelayed
+                val parsedRes = NotificationParser.parseWithReason(
+                    packageName = "com.phonepe.app",
+                    texts = listOf("PhonePe", "Ananya Sharma paid you ₹10"),
+                    duplicateFilter = DuplicateFilter(),
+                    explicitSender = "Ananya Sharma",
+                    eventId = "selftest|${System.nanoTime()}"
+                )
+                if (parsedRes is ParseResult.Success) {
+                    val payment = parsedRes.payment
+                    Log.i(TAG, "Running background self-test: ${payment.amount} on ${payment.appName}")
+                    DebugLogStore.record(appCtx, "SelfTest", "ANNOUNCED", "${payment.amount} on ${payment.appName} (no DB write)")
+                    current.announce(payment)
+                }
+            }, delayMs)
+            return true
         }
 
         fun openNotificationAccessSettings(): Intent =

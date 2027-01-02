@@ -48,6 +48,33 @@ class PaymentPipelineStressTest {
     }
 
     @Test
+    fun parsesPhonePeTrailingCurrencySingularRupeeAndZeroWidthChars() {
+        val cases = listOf(
+            "500 rupees received from Ananya" to "₹500",
+            "100 Rs. credited to your account" to "₹100",
+            "Re. 1 received from Kiran" to "₹1",
+            "Payment of ₹\u200B250\u200C received successfully" to "₹250",
+            "Money received" + " " + "₹\u202F1,200.50 from Rohan" to "₹1200.50",
+            "Payment of ₹75 successful from Meera" to "₹75",
+            "Paid ₹300 to you by Vikram" to "₹300"
+        )
+        for ((text, expected) in cases) {
+            val r = parse("com.phonepe.app", text)
+            assertTrue("Expected success for '$text', got $r", r is ParseResult.Success)
+            assertEquals(expected, (r as ParseResult.Success).payment.amount)
+        }
+    }
+
+    @Test
+    fun detectsAndroidSensitiveNotificationRedactionExplicitly() {
+        val r = parse("com.phonepe.app", "PhonePe", "Sensitive notification content hidden")
+        assertTrue("Expected Ignored for redacted notification", r is ParseResult.Ignored)
+        val reason = (r as ParseResult.Ignored).reason
+        assertTrue("Expected explicit HIDDEN BY ANDROID reason, got: $reason", reason.contains("HIDDEN BY ANDROID"))
+        assertTrue(NotificationParser.isSensitiveRedacted(listOf("PhonePe", "Sensitive notification content hidden")))
+    }
+
+    @Test
     fun parsesGooglePayAndPaytmAndBhimAndAmazon() {
         val cases = listOf(
             Triple("com.google.android.apps.nbu.paisa.user", "Ananya paid you ₹500", "₹500"),
@@ -97,6 +124,8 @@ class PaymentPipelineStressTest {
     fun rejectsDebitsOtpsFailedPromosAndRequests() {
         val rejects = listOf(
             "com.phonepe.app" to "You paid ₹500 to Rahul",
+            "com.phonepe.app" to "Paid ₹500 to Rahul",
+            "com.phonepe.app" to "Successfully sent ₹200 to Papa",
             "com.phonepe.app" to "You sent ₹200 to Papa",
             "com.google.android.apps.nbu.paisa.user" to "Rahul requested ₹500 from you",
             "com.phonepe.app" to "Collect request of ₹100 from unknown",
